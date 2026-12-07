@@ -2,7 +2,7 @@
 
 **The last mile for text that cannot be pasted.**
 
-Types clipboard text as keystrokes where paste is not available: VM consoles (vSphere, Proxmox, Hyper-V), iDRAC/iLO and KVM-over-IP consoles, serial consoles and remote sessions without a shared clipboard.
+ClipTyper is a free, open-source Windows tool that types your clipboard as keystrokes into windows where `Ctrl+V` does not work. Press a hotkey and it "pastes as keystrokes" into VM consoles (VMware vSphere/VMRC, Proxmox noVNC, Hyper-V), server consoles (Dell iDRAC, HPE iLO, IPMI, KVM-over-IP), serial consoles, and RDP, Citrix or Horizon sessions without a shared clipboard.
 
 [![Latest Release](https://img.shields.io/github/v/release/unpaved028/ClipTyper?label=latest%20release&color=0B5FFF)](https://github.com/unpaved028/ClipTyper/releases/latest)
 [![WinGet](https://img.shields.io/badge/winget-unpaved028.ClipTyper-0B5FFF)](https://github.com/microsoft/winget-pkgs/tree/master/manifests/u/unpaved028/ClipTyper)
@@ -24,13 +24,15 @@ Or grab **[ClipTyper-Setup.exe](https://github.com/unpaved028/ClipTyper/releases
 
 <p align="center"><sub>Demo console that only accepts key presses, like iLO, iDRAC or noVNC: Ctrl+V does nothing, Ctrl+Alt+V types the clipboard.</sub></p>
 
+<p align="center"><a href="#download--installation">Install</a> · <a href="#features">Features</a> · <a href="#usage">Usage</a> · <a href="#faq">FAQ</a> · <a href="#alternatives">Alternatives</a> · <a href="#settings">Settings</a> · <a href="#changelog">Changelog</a></p>
+
 ---
 
 ## Why ClipTyper?
 
 When `Ctrl+V` is not available, retyping passwords and commands by hand is slow and error-prone. ClipTyper reads the Windows clipboard on your trigger and types the text character by character via native `SendInput` — no agents on the remote side, no admin rights required for normal use.
 
-A focused alternative to **ClickPaste**, AutoHotkey paste scripts, or on-screen virtual keyboards — with console keyboard layouts (type into a US iLO from a German PC), a fullscreen RDP overlay, credential auto-type, Winget installs, and an explicit [zero-telemetry](SECURITY.md) policy.
+What sets it apart: console keyboard layouts (type into a US iLO from a German PC), a fullscreen RDP overlay, credential auto-type, Winget installs, and an explicit [zero-telemetry](SECURITY.md) policy. See [how it compares to other tools](#alternatives) and the [FAQ](#faq).
 
 ---
 
@@ -182,6 +184,68 @@ Double-click the tray icon (or right-click → **Settings**):
 | General | **Check for updates automatically** | GitHub check on launch (max 1× / 24 h) | On |
 | General | **Play a sound when typing finishes** | | Off |
 | General | **Write a diagnostic log** | Local `clip-typer.log`, never contains clipboard text; **Open folder** shows it | On |
+
+---
+
+## FAQ
+
+### Why does Ctrl+V not work in my VM or server console?
+
+Many consoles only pass on key presses. A browser console such as noVNC or the iLO/iDRAC HTML5 console draws the remote screen as an image, and the VMware, Hyper-V or KVM-over-IP console often has no clipboard channel into the guest. Your local clipboard never reaches the remote system. ClipTyper works around this by pressing the keys for each character, so the remote side sees normal typing.
+
+### How do I paste a long password into an iLO, iDRAC or vSphere console?
+
+Copy the password, click into the console, and press **`Ctrl + Alt + V`**. For iLO, iDRAC, VMRC and KVM-over-IP, set **Settings → Keyboard → Typing method** to *Key presses (VK Compatibility Mode)* and choose the server's keyboard layout. See [Remote console with a different keyboard layout](#remote-console-with-a-different-keyboard-layout).
+
+### Special characters come out wrong (for example `y` and `z` swapped, or `@` missing). What can I do?
+
+The console probably uses a different keyboard layout than your PC. Choose *Key presses (VK Compatibility Mode)* and set the keyboard layout to the console's layout. ClipTyper lists characters that the layout cannot produce before it starts typing.
+
+### Characters are skipped or doubled. What helps?
+
+Raise **Delay between keys** in Settings. Browser and HTML5 consoles usually need 40–60 ms; local apps and RDP work with 25 ms.
+
+### The hotkey does nothing in fullscreen RDP or a KVM viewer.
+
+Fullscreen remote sessions often grab every key combination. Turn on the **overlay button** (`Ctrl + Shift + H` or **Settings → Overlay**) and click it instead of using the hotkey.
+
+### Can ClipTyper type into an Administrator window?
+
+Not when ClipTyper runs as a normal user. Windows blocks input from normal programs into elevated windows (UIPI), and ClipTyper shows a warning instead of typing nothing silently. See [SECURITY.md](SECURITY.md#user-interface-privilege-isolation-uipi).
+
+### Does ClipTyper need admin rights or send my clipboard anywhere?
+
+No. It installs per user, runs without admin rights, and reads the clipboard only when you trigger typing. Nothing is written to disk or sent over the network. The only network call is the optional update check against GitHub Releases. Details: [Trust & privacy](#trust--privacy).
+
+### Can I type a username and a password in one go?
+
+Yes. Turn on **Credential Auto-Type**, copy `user<Tab>password` (or user and password on two lines, or with your own delimiter), and ClipTyper types the user name, switches to the password field, then types the password. It can clear the clipboard afterwards.
+
+### Can I stop typing halfway?
+
+Press **`Escape`**, or choose **Stop Typing** in the tray or overlay menu. Typing also stops when the target window loses focus.
+
+### My antivirus flags ClipTyper. Is it safe?
+
+Programs that simulate keystrokes and are not code-signed yet can trigger heuristic detections. ClipTyper is open source, every release has SHA-256 checksums, and a past Microsoft Defender false positive was removed by Microsoft. See [SECURITY.md](SECURITY.md#-antivirus--edr-heuristic-detections-false-positives).
+
+### Does ClipTyper run on macOS or Linux?
+
+No, ClipTyper is a Windows 10/11 app. It does work when the target is a Linux or macOS machine inside a VM, console or remote session that you open from Windows.
+
+---
+
+## Alternatives
+
+Several good tools type the clipboard as keystrokes. Which one fits depends on your setup.
+
+| Tool | Good fit when | Compared with ClipTyper |
+|---|---|---|
+| **The console's own paste feature** (for example a virtual clipboard or "paste text" menu in some iDRAC, iLO, Proxmox or VMware versions) | Your console has one and it works for your text | Nothing to install. ClipTyper adds one hotkey that works the same way in every console. |
+| **[ClickPaste](https://github.com/Collective-Software/ClickPaste)** | You want a tiny open-source tool where you click the target window to type | ClipTyper adds console keyboard layouts, a fullscreen overlay and credential auto-type. |
+| **AutoHotkey script** (`SendText` / `SendRaw`) | You already use AutoHotkey and want full control | ClipTyper needs no scripting and handles keyboard layouts, line breaks and abort for you. |
+| **Remote Desktop Manager "Type clipboard"**, Splashtop "paste clipboard as keystrokes" | You already manage your sessions in that product | ClipTyper works with any window and any remote tool, and is free and standalone. |
+| **Password manager auto-type** (for example KeePass) | The text is a stored credential | ClipTyper types any clipboard text, not only saved entries. Both can be used side by side. |
 
 ---
 
