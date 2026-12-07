@@ -1,0 +1,6 @@
+# Note: crawlers only read robots.txt at the host root. For a project page under
+# /ClipTyper/ this file takes effect once the site moves to its own (custom) domain.
+User-agent: *
+Allow: /
+
+Sitemap: https://unpaved028.github.io/ClipTyper/sitemap.xml
