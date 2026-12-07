@@ -18,6 +18,10 @@ Download buttons point to `releases/latest/download/...` and the version shown i
 - **Custom domain:** add `docs/CNAME`, then replace `https://unpaved028.github.io/ClipTyper/` in `docs/index.html` (canonical, Open Graph, JSON-LD), `docs/sitemap.xml` and `docs/robots.txt`. Only then does `robots.txt` take effect, since crawlers read it at the host root.
 - **Search Console / Bing:** the verification file or meta tag lives in `docs/`; keep `docs/.nojekyll` so such files are served unchanged.
 
+## Impressum and privacy policy
+
+`docs/impressum.html` and `docs/datenschutz.html` (German, with an English summary) are linked in the footer and marked `noindex`. Placeholders are highlighted and marked with `TODO-IMPRESSUM`; they take the c/o address of an Impressum service, never a private home address. Update both pages if the site adds anything that processes visitor data (analytics, embeds, external fonts, a contact form).
+
 ## Check before pushing
 
 - JSON-LD parses: `python3 -c "import json,re;[json.loads(m) for m in re.findall(r'<script type=\"application/ld\+json\">(.*?)</script>',open('docs/index.html').read(),re.S)]"`
