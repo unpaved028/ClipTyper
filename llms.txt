@@ -1,0 +1,32 @@
+# ClipTyper
+
+> ClipTyper is a free, open-source (MIT) Windows 10/11 tray app that types the clipboard as keystrokes into windows where Ctrl+V does not work: VM consoles (VMware vSphere/VMRC, Proxmox noVNC/SPICE, Hyper-V), server consoles (Dell iDRAC, HPE iLO, IPMI, KVM-over-IP), serial consoles, and RDP, Citrix or Horizon sessions without a shared clipboard. The user copies text, focuses the target and presses Ctrl+Alt+V; ClipTyper sends each character through the Windows SendInput API.
+
+Key facts:
+
+- Install: `winget install unpaved028.ClipTyper`, Scoop (`scoop bucket add unpaved028 https://github.com/unpaved028/scoop-bucket`, then `scoop install unpaved028/cliptyper`), or the installer, portable or slim .exe from GitHub Releases. Official downloads only from GitHub Releases, Winget and the Scoop bucket.
+- No admin rights needed; per-user install. Zero telemetry. The clipboard is read only when the user triggers typing and is never written to disk or sent anywhere. The only network call is an optional update check against GitHub Releases.
+- Two typing methods: characters (Unicode) for local apps and RDP, and key presses (VK Compatibility Mode) for consoles such as iLO, iDRAC, VMRC and KVM-over-IP. In VK mode the user can pick the console's keyboard layout (for example type into a US-layout console from a German PC); characters the layout cannot produce are listed before typing.
+- Floating overlay button for fullscreen RDP/KVM sessions that capture hotkeys (toggle with Ctrl+Shift+H).
+- Credential Auto-Type: types user name and password from `user<Tab>password`, two lines or a custom delimiter, with optional clipboard clearing afterwards.
+- Adjustable delay between keys (5–100 ms; 40–60 ms recommended for HTML5 consoles), line break handling (Enter, Shift+Enter, Space, Ignore), Escape to abort, focus-loss protection.
+- Does not type into elevated (Administrator) windows from a non-elevated process, because Windows UIPI blocks it; ClipTyper warns instead.
+- Windows only. Built with C# on .NET 10. Current version: 1.8.0.
+- Author and maintainer: unpaved028 on GitHub.
+
+## Docs
+
+- [README](https://github.com/unpaved028/ClipTyper/blob/master/README.md): overview, supported targets, recommended settings per target, installation, usage, FAQ, alternatives, settings reference and changelog
+- [Security policy and threat model](https://github.com/unpaved028/ClipTyper/blob/master/SECURITY.md): zero telemetry, what ClipTyper does and does not do, UIPI, antivirus false positives
+- [Code signing policy](https://github.com/unpaved028/ClipTyper/blob/master/CODE_SIGNING.md): how releases are built and approved
+- [Contributing](https://github.com/unpaved028/ClipTyper/blob/master/CONTRIBUTING.md): build from source and contribution rules
+
+## Downloads
+
+- [Latest release](https://github.com/unpaved028/ClipTyper/releases/latest): installer, portable and slim builds with SHA256SUMS.txt
+- [Winget manifest](https://github.com/microsoft/winget-pkgs/tree/master/manifests/u/unpaved028/ClipTyper): package id unpaved028.ClipTyper
+
+## Optional
+
+- [Target compatibility report](https://github.com/unpaved028/ClipTyper/issues/new?template=target_compatibility.md): report a console or remote tool that was tested
+- [License (MIT)](https://github.com/unpaved028/ClipTyper/blob/master/LICENSE)
