@@ -218,39 +218,9 @@ namespace ClipTyper
                         _ = SendInput(4, BuildUnicodePairInputs(c, text[i + 1]), INPUT.Size);
                         i++;
                     }
-                    else if (c == '\n')
-                    {
-                        switch (newlineMode)
-                        {
-                            case NewlineMode.Enter:
-                                SendKeyPress(0x0D, isVirtualKey: true); // VK_RETURN
-                                break;
-                            case NewlineMode.ShiftEnter:
-                                SendVirtualKey(0x0D, shift: true); // Shift + Enter
-                                break;
-                            case NewlineMode.Space:
-                                SendKeyPress(' ', isVirtualKey: false); // Replace with space
-                                break;
-                            case NewlineMode.Ignore:
-                                // Skip newline entirely
-                                break;
-                        }
-                    }
-                    else if (vkLayout != null)
-                    {
-                        if (vkLayout.TryMap(c, out var mapping))
-                        {
-                            SendMappedKey(mapping, vkLayout.AltGrWithLeftCtrl);
-                        }
-                        else
-                        {
-                            // No key on the target layout (the user was warned before typing): Unicode fallback
-                            SendKeyPress(c, isVirtualKey: false);
-                        }
-                    }
                     else
                     {
-                        SendKeyPress(c, isVirtualKey: false);
+                        SendPlannedKey(PlanKey(c, newlineMode, vkLayout), vkLayout);
                     }
 
                     onProgress?.Invoke(i + 1, totalChars);
@@ -275,6 +245,58 @@ namespace ClipTyper
                 {
                     ToggleCapsLock();
                 }
+            }
+        }
+
+        /// <summary>
+        /// Decides how one character (after CRLF folding) is typed. A line break follows the newline
+        /// setting; with "Space" it becomes a literal space and is typed exactly like one, so in VK mode
+        /// it is a key press on the target layout and not a Unicode character (GitHub issue #4).
+        /// In VK mode Unicode is only the fallback for characters without a key on the target layout.
+        /// </summary>
+        internal static PlannedKey PlanKey(char c, NewlineMode newlineMode, KeyboardLayoutMapper? vkLayout)
+        {
+            if (c == '\n')
+            {
+                switch (newlineMode)
+                {
+                    case NewlineMode.Enter:
+                        return PlannedKey.VirtualKey(0x0D, shift: false); // VK_RETURN
+                    case NewlineMode.ShiftEnter:
+                        return PlannedKey.VirtualKey(0x0D, shift: true);  // Shift + Enter
+                    case NewlineMode.Space:
+                        c = ' ';
+                        break;
+                    default:
+                        return PlannedKey.None;                           // Ignore
+                }
+            }
+
+            if (vkLayout != null && vkLayout.TryMap(c, out var mapping))
+            {
+                return PlannedKey.Mapped(c, mapping);
+            }
+
+            // Unicode mode, or VK mode without a key on the target layout (the user was warned before typing)
+            return PlannedKey.Unicode(c);
+        }
+
+        private static void SendPlannedKey(PlannedKey key, KeyboardLayoutMapper? vkLayout)
+        {
+            switch (key.Kind)
+            {
+                case PlannedKeyKind.VirtualKey when key.Shift:
+                    SendVirtualKey(key.Vk, shift: true);
+                    break;
+                case PlannedKeyKind.VirtualKey:
+                    SendKeyPress(key.Vk, isVirtualKey: true);
+                    break;
+                case PlannedKeyKind.Mapped:
+                    SendMappedKey(key.Mapping, vkLayout!.AltGrWithLeftCtrl);
+                    break;
+                case PlannedKeyKind.Unicode:
+                    SendKeyPress(key.Char, isVirtualKey: false);
+                    break;
             }
         }
 
@@ -423,5 +445,19 @@ namespace ClipTyper
             Thread.Sleep(5);
             _ = SendInput(1, up, INPUT.Size);
         }
+    }
+
+    internal enum PlannedKeyKind { None, VirtualKey, Mapped, Unicode }
+
+    /// <summary>
+    /// One planned keystroke for a character: nothing, a virtual key (Enter, Shift+Enter),
+    /// a key on the target layout (VK mode) or a Unicode character.
+    /// </summary>
+    internal readonly record struct PlannedKey(PlannedKeyKind Kind, char Char, ushort Vk, bool Shift, KeyMapping Mapping)
+    {
+        public static PlannedKey None => default;
+        public static PlannedKey VirtualKey(ushort vk, bool shift) => new(PlannedKeyKind.VirtualKey, '\0', vk, shift, default);
+        public static PlannedKey Mapped(char c, KeyMapping mapping) => new(PlannedKeyKind.Mapped, c, mapping.Vk, mapping.Shift, mapping);
+        public static PlannedKey Unicode(char c) => new(PlannedKeyKind.Unicode, c, 0, false, default);
     }
 }
