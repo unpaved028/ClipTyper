@@ -111,7 +111,7 @@
     {
       "@type": "Question",
       "name": "Is ClipTyper free?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Yes. ClipTyper is free and open source under the MIT license. Official downloads are only on GitHub Releases and Winget." }
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. ClipTyper is free and open source under the MIT license. Official sources are GitHub Releases, Winget, Chocolatey and the unpaved028 Scoop bucket." }
     }
   ]
 }
@@ -152,16 +152,17 @@
         <span class="eyebrow"><span class="dot" aria-hidden="true"></span>v1.8.0 · Windows 10 &amp; 11</span>
         <h1>Type the clipboard where Ctrl+V fails</h1>
         <p class="hero-lead">Types your Windows clipboard as real keystrokes into iLO, iDRAC, VMRC, noVNC, KVM-over-IP, and locked-down RDP — no remote agent needed.</p>
-        <div class="cta-row">
-          <a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
-            Download Installer
-          </a>
-          <a class="btn" href="#download">Portable &amp; Slim</a>
-        </div>
-        <div class="winget-bar" aria-label="Install with Winget">
+        <p class="install-label">Recommended: install with Winget</p>
+        <div class="winget-bar winget-hero" aria-label="Install with Winget">
           <code id="winget-cmd">winget install unpaved028.ClipTyper</code>
           <button type="button" class="copy-mini" data-copy-target="winget-cmd">Copy</button>
+        </div>
+        <div class="cta-row">
+          <a class="btn" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
+            Download Setup.exe
+          </a>
+          <a class="btn" href="#download">More install options</a>
         </div>
         <p class="trust-meta">
           <span>MIT Open Source</span>
@@ -641,21 +642,54 @@
       <div class="section-head">
         <span class="section-kicker">Download &amp; Install</span>
         <h2>Get ClipTyper v1.8.0 for Windows 10/11</h2>
-        <p class="section-sub">Free and open source under the MIT license. Not sure which build to pick? Choose the <strong>Installer</strong>.</p>
+        <p class="section-sub">Free and open source under the MIT license. Recommended: <strong>Winget</strong>. It ships with Windows 11 and current Windows 10, and <code>winget upgrade</code> keeps ClipTyper up to date.</p>
       </div>
 
+      <div class="pkg-card pkg-featured">
+        <div class="dl-card-head">
+          <h3>Winget</h3>
+          <span class="pill good">Recommended</span>
+        </div>
+        <p>Installs the per-user Setup build. No administrator rights, Start Menu shortcut, optional autostart. Update with <code>winget upgrade unpaved028.ClipTyper</code>.</p>
+        <div class="cmd-box">
+          <pre id="dl-winget">winget install unpaved028.ClipTyper</pre>
+          <button type="button" class="copy-mini" data-copy-target="dl-winget">Copy</button>
+        </div>
+      </div>
+
+      <h3 class="dl-subhead">Other package managers</h3>
+      <div class="pkg-grid">
+        <div class="pkg-card">
+          <h3>Chocolatey</h3>
+          <p>Same Setup build, installed silently.</p>
+          <div class="cmd-box">
+            <pre id="dl-choco">choco install cliptyper</pre>
+            <button type="button" class="copy-mini" data-copy-target="dl-choco">Copy</button>
+          </div>
+        </div>
+        <div class="pkg-card">
+          <h3>Scoop</h3>
+          <p>Portable build, settings survive updates.</p>
+          <div class="cmd-box">
+            <pre id="dl-scoop">scoop bucket add unpaved028 https://github.com/unpaved028/scoop-bucket
+scoop install unpaved028/cliptyper</pre>
+            <button type="button" class="copy-mini" data-copy-target="dl-scoop">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="dl-subhead">Direct download</h3>
       <div class="dl-grid">
-        <article class="dl-card featured">
+        <article class="dl-card">
           <div class="dl-card-head">
             <h3>Installer</h3>
-            <span class="pill good">Recommended</span>
           </div>
           <p>Per-user Setup.exe without administrator privileges. Adds Start Menu shortcut and optional Windows autostart.</p>
           <ul class="dl-specs">
             <li>• .NET 10 runtime: <strong>Included</strong></li>
             <li>• Settings: <code>%AppData%\ClipTyper\settings.json</code></li>
           </ul>
-          <a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">Download ClipTyper-Setup.exe</a>
+          <a class="btn" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">Download ClipTyper-Setup.exe</a>
         </article>
 
         <article class="dl-card">
@@ -683,26 +717,8 @@
         </article>
       </div>
 
-      <div class="pkg-grid">
-        <div class="pkg-card">
-          <h3>Winget</h3>
-          <div class="cmd-box">
-            <pre id="dl-winget">winget install unpaved028.ClipTyper</pre>
-            <button type="button" class="copy-mini" data-copy-target="dl-winget">Copy</button>
-          </div>
-        </div>
-        <div class="pkg-card">
-          <h3>Scoop (Portable build, keeps settings)</h3>
-          <div class="cmd-box">
-            <pre id="dl-scoop">scoop bucket add unpaved028 https://github.com/unpaved028/scoop-bucket
-scoop install unpaved028/cliptyper</pre>
-            <button type="button" class="copy-mini" data-copy-target="dl-scoop">Copy</button>
-          </div>
-        </div>
-      </div>
-
       <div class="integrity-box">
-        <strong>Official downloads only from <a href="https://github.com/unpaved028/ClipTyper/releases/latest">GitHub Releases</a> or Winget.</strong> Third-party download mirrors may distribute outdated or wrapped files. Verify downloads with <a href="https://github.com/unpaved028/ClipTyper/releases/latest"><code>SHA256SUMS.txt</code></a>.
+        <strong>Official sources: <a href="https://github.com/unpaved028/ClipTyper/releases/latest">GitHub Releases</a>, Winget (<code>unpaved028.ClipTyper</code>), Chocolatey (<code>cliptyper</code>) and the Scoop bucket <code>unpaved028/scoop-bucket</code>.</strong> Third-party download mirrors may distribute outdated or wrapped files. Verify downloads with <a href="https://github.com/unpaved028/ClipTyper/releases/latest"><code>SHA256SUMS.txt</code></a>.
         <div class="hash-line">
           <span>v1.8.0 <code>ClipTyper-Setup.exe</code> SHA-256:</span>
           <code class="hash-code" id="setup-sha256">d115c50fbdbea9e48f90871cf70c3650bb146c10521d086335d770b3b2ef48fc</code>
@@ -746,7 +762,7 @@ scoop install unpaved028/cliptyper</pre>
         </details>
         <details>
           <summary>Is ClipTyper free?</summary>
-          <p>Yes. ClipTyper is free and open source under the MIT license. Official downloads are only on GitHub Releases and Winget.</p>
+          <p>Yes. ClipTyper is free and open source under the MIT license. Official sources are GitHub Releases, Winget, Chocolatey and the unpaved028 Scoop bucket.</p>
         </details>
       </div>
     </div>
