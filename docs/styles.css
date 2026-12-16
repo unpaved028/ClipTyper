@@ -1803,3 +1803,40 @@ footer a:hover {
     transition: none;
   }
 }
+
+/* ── Install: Winget recommended ───────────────────────────── */
+.install-label {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.winget-bar.winget-hero {
+  font-size: 1rem;
+  padding: 12px 14px;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  margin-bottom: 16px;
+}
+.pkg-card.pkg-featured {
+  border: 2px solid var(--accent);
+  margin-bottom: 26px;
+}
+.pkg-card.pkg-featured .dl-card-head { margin-bottom: 6px; }
+.pkg-card.pkg-featured .dl-card-head h3 { margin: 0; font-size: 1.15rem; }
+.pkg-card p {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+.dl-subhead {
+  margin: 0 0 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.dl-grid + .integrity-box, .dl-subhead + .dl-grid { margin-top: 0; }
