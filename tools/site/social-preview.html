@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ClipTyper Social Preview</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1280px;
+    height: 640px;
+    overflow: hidden;
+    background: #0B0F17;
+    color: #E6EDF6;
+    font-family: system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  .canvas {
+    position: relative;
+    width: 1280px;
+    height: 640px;
+    padding: 56px 64px;
+    display: grid;
+    grid-template-columns: 1.12fr 0.88fr;
+    gap: 44px;
+    align-items: center;
+    background:
+      radial-gradient(640px 460px at 82% 28%, rgba(29, 94, 255, 0.22), transparent 70%),
+      radial-gradient(520px 380px at 14% 84%, rgba(76, 139, 255, 0.12), transparent 65%),
+      #0B0F17;
+  }
+  .canvas::after {
+    content: "";
+    position: absolute;
+    inset: 14px;
+    border: 1px solid rgba(36, 48, 69, 0.9);
+    border-radius: 18px;
+    pointer-events: none;
+  }
+  .left {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    z-index: 1;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .wordmark {
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #F8FAFC;
+  }
+  .version-pill {
+    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
+    font-size: 15px;
+    font-weight: 600;
+    color: #93C5FD;
+    background: #172642;
+    border: 1px solid #2A4374;
+    border-radius: 999px;
+    padding: 5px 13px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 52px;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    font-weight: 800;
+    color: #F8FAFC;
+  }
+  h1 span {
+    color: #60A5FA;
+  }
+  .lead {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.45;
+    color: #94A3B8;
+    max-width: 590px;
+  }
+  .meta-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .targets {
+    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
+    font-size: 16px;
+    color: #CBD5E1;
+    letter-spacing: 0.01em;
+  }
+  .trust {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 16px;
+    color: #94A3B8;
+  }
+  .trust span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: #121826;
+    border: 1px solid #243045;
+    border-radius: 8px;
+    padding: 6px 12px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #4ADE80;
+  }
+
+  .right {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .console {
+    position: relative;
+    background: #070A10;
+    border: 1px solid #263248;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 28px 60px rgba(0, 0, 0, 0.55);
+  }
+  .console-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 18px;
+    background: #101725;
+    border-bottom: 1px solid #202B3E;
+    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
+    font-size: 13.5px;
+    color: #94A3B8;
+  }
+  .console-dots {
+    display: flex;
+    gap: 7px;
+  }
+  .console-dots i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: block;
+    background: #334155;
+  }
+  .console-body {
+    padding: 22px 104px 26px 22px;
+    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: #CBD5E1;
+  }
+  .dim { color: #94A3B8; }
+  .ok { color: #4ADE80; }
+  .warn { color: #FBBF24; }
+  .prompt-line { margin-top: 8px; color: #E6EDF6; }
+  .cursor {
+    display: inline-block;
+    width: 10px;
+    height: 18px;
+    background: #4ADE80;
+    vertical-align: -3px;
+    margin-left: 2px;
+  }
+  .paste-err {
+    margin-top: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #2F1519;
+    border: 1px solid #7F1D1D;
+    color: #FCA5A5;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  .overlay-btn {
+    position: absolute;
+    right: 0;
+    top: 52%;
+    transform: translateY(-50%);
+    height: 60px;
+    padding: 0 12px 0 10px;
+    border-radius: 15px 0 0 15px;
+    background: rgba(18, 24, 38, 0.96);
+    border: 1px solid #3B82F6;
+    border-right: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: -8px 10px 28px rgba(0, 0, 0, 0.45);
+  }
+  .overlay-grip {
+    width: 3px;
+    height: 24px;
+    border-radius: 999px;
+    background: #3B82F6;
+    opacity: 0.75;
+  }
+  .shortcut-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #121826;
+    border: 1px solid #243045;
+    border-radius: 12px;
+    padding: 14px 18px;
+  }
+  .keys {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  kbd {
+    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
+    font-size: 16px;
+    font-weight: 700;
+    color: #F8FAFC;
+    background: #1E293B;
+    border: 1px solid #334155;
+    border-bottom-width: 3px;
+    border-radius: 7px;
+    padding: 5px 11px;
+  }
+  .plus { color: #64748B; font-weight: 700; }
+  .status-pill {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #4ADE80;
+    background: #122B1E;
+    border: 1px solid #166534;
+    border-radius: 999px;
+    padding: 5px 12px;
+  }
+</style>
+</head>
+<body>
+  <div class="canvas">
+    <div class="left">
+      <div class="brand">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="56" height="56" fill="none">
+          <rect x="4" y="5.5" width="19.5" height="23.5" rx="3.5" fill="#1E293B" stroke="#475569" stroke-width="1"/>
+          <rect x="6.5" y="8.5" width="14.5" height="17.5" rx="1.5" fill="#F8FAFC"/>
+          <rect x="9.5" y="2.5" width="8.5" height="4.5" rx="1.5" fill="#64748B" stroke="#475569" stroke-width="0.75"/>
+          <rect x="11.5" y="3.8" width="4.5" height="1.4" rx="0.7" fill="#CBD5E1"/>
+          <rect x="8.2" y="11.2" width="10.8" height="2" rx="1" fill="#94A3B8"/>
+          <rect x="8.2" y="14.9" width="4.8" height="2.4" rx="0.7" fill="#0F172A"/>
+          <rect x="13.8" y="14.4" width="2.3" height="3.4" rx="0.5" fill="#1D5EFF"/>
+          <rect x="8.2" y="19.8" width="5.2" height="1.8" rx="0.9" fill="#CBD5E1"/>
+          <rect x="16" y="16.8" width="13" height="13" rx="3" fill="#1548CC"/>
+          <rect x="16" y="16.2" width="13" height="11.6" rx="2.75" fill="#1D5EFF" stroke="#60A5FA" stroke-opacity="0.55" stroke-width="0.75"/>
+          <rect x="18" y="18.7" width="2.3" height="2.1" rx="0.5" fill="#FFFFFF"/>
+          <rect x="21.35" y="18.7" width="2.3" height="2.1" rx="0.5" fill="#FFFFFF"/>
+          <rect x="24.7" y="18.7" width="2.3" height="2.1" rx="0.5" fill="#FFFFFF"/>
+          <rect x="18" y="22.1" width="2.3" height="2.1" rx="0.5" fill="#DBEAFE"/>
+          <rect x="21.35" y="22.1" width="5.65" height="2.1" rx="0.5" fill="#FFFFFF"/>
+        </svg>
+        <span class="wordmark">ClipTyper</span>
+        <span class="version-pill">v1.8.0</span>
+      </div>
+      <h1>Type the clipboard where <span>Ctrl+V</span> fails</h1>
+      <p class="lead">Type clipboard text as real keystrokes into VM, server, and remote consoles — no remote agent required.</p>
+      <div class="meta-rows">
+        <div class="targets">iLO · iDRAC · VMRC · noVNC · KVM-over-IP · RDP</div>
+        <div class="trust">
+          <span><i class="dot"></i>Windows 10/11</span>
+          <span>MIT Open Source</span>
+          <span>Zero Telemetry</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="console">
+        <div class="console-bar">
+          <div class="console-dots"><i></i><i></i><i></i></div>
+          <span>HPE iLO 6 HTML5 Console — 10.20.8.14</span>
+        </div>
+        <div class="console-body">
+          <div class="dim">ProLiant DL380 Gen10 · iLO 6 FW 2.92</div>
+          <div class="dim">iLO 6 System Health: <span class="ok">OK</span></div>
+          <div class="warn" style="margin-top:6px;">Console active — keystrokes only</div>
+          <div class="prompt-line">login: root</div>
+          <div class="prompt-line">Password: K9#mP2@xQ7!vL<span class="cursor"></span></div>
+          <div class="paste-err">Ctrl+V ignored · Typing via VK (EN-US)</div>
+        </div>
+        <div class="overlay-btn">
+          <svg width="42" height="42" viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="20" stroke="#1E3A8A" stroke-width="3"/>
+            <circle cx="24" cy="24" r="20" stroke="#4C8BFF" stroke-width="3" stroke-linecap="round" stroke-dasharray="125.6" stroke-dashoffset="30" transform="rotate(-90 24 24)"/>
+            <rect x="15" y="15" width="13" height="16" rx="2.5" fill="#E2E8F0"/>
+            <rect x="19" y="13" width="5" height="3" rx="1" fill="#64748B"/>
+            <rect x="22" y="22" width="10" height="10" rx="2.2" fill="#1D5EFF"/>
+            <rect x="24" y="25" width="2" height="2" rx="0.4" fill="#FFF"/>
+            <rect x="27" y="25" width="3" height="2" rx="0.4" fill="#FFF"/>
+          </svg>
+          <span class="overlay-grip"></span>
+        </div>
+      </div>
+
+      <div class="shortcut-card">
+        <div class="keys">
+          <kbd>Ctrl</kbd><span class="plus">+</span><kbd>Alt</kbd><span class="plus">+</span><kbd>V</kbd>
+        </div>
+        <span class="status-pill">Typing 13 / 16 · 45 ms</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
