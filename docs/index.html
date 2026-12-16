@@ -4,30 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClipTyper – Type the clipboard where paste is not available (Windows)</title>
-<meta name="description" content="Free, open-source Windows tool that types clipboard text as keystrokes into VM consoles, iLO/iDRAC, KVM-over-IP, Proxmox noVNC, Hyper-V and RDP sessions without a shared clipboard. Zero telemetry.">
+<meta name="description" content="Free, open-source Windows tool that types clipboard text as real keystrokes into VM consoles, iLO/iDRAC, KVM-over-IP, Proxmox noVNC, Hyper-V and RDP sessions without a shared clipboard. Zero telemetry.">
 <link rel="canonical" href="https://unpaved028.github.io/ClipTyper/">
 <meta name="robots" content="index, follow">
-<meta name="theme-color" content="#0B5FFF">
+<meta name="theme-color" content="#1D5EFF">
 <meta name="color-scheme" content="light dark">
 
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="assets/icon-64.png" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ClipTyper">
-<meta property="og:title" content="ClipTyper – Type the clipboard where paste is not available">
+<meta property="og:title" content="ClipTyper – Type the clipboard where Ctrl+V fails">
 <meta property="og:description" content="Types clipboard text as keystrokes into VM consoles, iLO/iDRAC, KVM-over-IP and remote sessions without a shared clipboard. Free, open source, zero telemetry.">
 <meta property="og:url" content="https://unpaved028.github.io/ClipTyper/">
-<meta property="og:image" content="https://unpaved028.github.io/ClipTyper/assets/ilo-console.png">
+<meta property="og:image" content="https://unpaved028.github.io/ClipTyper/assets/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="ClipTyper overlay on an HPE iLO remote console login">
+<meta property="og:image:alt" content="ClipTyper typing a password into an HPE iLO 6 remote console using Ctrl+Alt+V and the edge overlay">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="ClipTyper – Type the clipboard where paste is not available">
+<meta name="twitter:title" content="ClipTyper – Type the clipboard where Ctrl+V fails">
 <meta name="twitter:description" content="Types clipboard text as keystrokes into VM consoles, iLO/iDRAC, KVM-over-IP and remote sessions without a shared clipboard.">
-<meta name="twitter:image" content="https://unpaved028.github.io/ClipTyper/assets/ilo-console.png">
+<meta name="twitter:image" content="https://unpaved028.github.io/ClipTyper/assets/social-preview.png">
+
+<script>
+(function(){
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : localStorage.getItem('cliptyper-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) {}
+})();
+</script>
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
 
 <script type="application/ld+json">
 {
@@ -45,7 +58,7 @@
   "releaseNotes": "https://github.com/unpaved028/ClipTyper/releases/latest",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
-  "image": "https://unpaved028.github.io/ClipTyper/assets/icon-256.png",
+  "image": "https://unpaved028.github.io/ClipTyper/assets/social-preview.png",
   "screenshot": "https://unpaved028.github.io/ClipTyper/assets/ilo-console.png",
   "codeRepository": "https://github.com/unpaved028/ClipTyper",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -78,7 +91,7 @@
     {
       "@type": "Question",
       "name": "Special characters in my password come out wrong. What can I do?",
-      "acceptedAnswer": { "@type": "Answer", "text": "The console probably uses a different keyboard layout than your PC. In Settings, Keyboard, choose Key presses (VK Compatibility Mode) and set the keyboard layout to the server's layout. ClipTyper then presses the right keys and lists characters the layout cannot produce before typing." }
+      "acceptedAnswer": { "@type": "Answer", "text": "The console probably uses a different keyboard layout than your PC. In Settings -> Keyboard, choose Key presses (VK Compatibility Mode) and set the keyboard layout to the server's layout. ClipTyper then presses the right keys and lists characters the layout cannot produce before typing." }
     },
     {
       "@type": "Question",
@@ -103,258 +116,654 @@
   ]
 }
 </script>
-
-<style>
-:root{
-  --brand:#0B5FFF; --brand-ink:#fff; --ink:#111827; --muted:#4B5563; --bg:#fff; --bg-alt:#F3F6FB;
-  --line:#E5E7EB; --code:#0F172A; --code-ink:#E2E8F0; --radius:14px; --max:1080px;
-}
-@media (prefers-color-scheme: dark){
-  :root{ --ink:#E5E7EB; --muted:#9CA3AF; --bg:#0B1120; --bg-alt:#111827; --line:#1F2937; --code:#020617; --brand:#3B82F6; }
-}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--bg)}
-a{color:var(--brand)}
-img{max-width:100%;height:auto;display:block}
-code,kbd{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:.92em}
-kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:.05em .4em;background:var(--bg-alt)}
-.wrap{max-width:var(--max);margin:0 auto;padding:0 20px}
-.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:var(--bg);padding:8px;z-index:9}
-
-header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-header.top .wrap{display:flex;align-items:center;gap:16px;height:60px}
-.logo{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink);text-decoration:none;font-size:1.1rem}
-.logo img{width:32px;height:32px}
-nav.main{margin-left:auto;display:flex;gap:18px;font-size:.95rem}
-nav.main a{color:var(--muted);text-decoration:none}nav.main a:hover{color:var(--ink)}
-@media (max-width:720px){nav.main a:not(.gh){display:none}}
-
-.hero{padding:64px 0 40px;text-align:center}
-.hero h1{font-size:clamp(2rem,5vw,3.2rem);line-height:1.15;margin:0 0 16px;letter-spacing:-.02em}
-.hero p.lead{font-size:1.2rem;color:var(--muted);max-width:720px;margin:0 auto 28px}
-.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:14px}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--bg)}
-.btn.primary{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
-.btn:hover{filter:brightness(1.07)}
-.meta{color:var(--muted);font-size:.9rem}
-.winget{display:inline-flex;align-items:center;gap:10px;margin-top:18px;background:var(--code);color:var(--code-ink);padding:10px 14px;border-radius:10px;font-family:ui-monospace,Consolas,monospace;font-size:.95rem}
-.winget button{background:transparent;border:1px solid #334155;color:var(--code-ink);border-radius:6px;padding:3px 8px;cursor:pointer;font:inherit;font-size:.8rem}
-.shot{margin:40px auto 0;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);box-shadow:0 20px 50px rgba(15,23,42,.18);max-width:1000px}
-figure{margin:0}figcaption{color:var(--muted);font-size:.9rem;text-align:center;padding:10px 16px}
-
-section{padding:64px 0}
-section.alt{background:var(--bg-alt)}
-h2{font-size:clamp(1.6rem,3vw,2.1rem);margin:0 0 12px;letter-spacing:-.01em}
-.sub{color:var(--muted);margin:0 0 32px;max-width:720px}
-.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
-.card{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
-section.alt .card{background:var(--bg)}
-.card h3{margin:0 0 6px;font-size:1.05rem}
-.card p{margin:0;color:var(--muted);font-size:.95rem}
-
-table{width:100%;border-collapse:collapse;font-size:.95rem;background:var(--bg);border-radius:var(--radius);overflow:hidden;border:1px solid var(--line)}
-th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
-th{background:var(--bg-alt);font-weight:600}
-tr:last-child td{border-bottom:0}
-.table-scroll{overflow-x:auto}
-
-.steps{counter-reset:s;list-style:none;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
-.steps li{counter-increment:s;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
-.steps li::before{content:counter(s);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;margin-bottom:10px}
-
-.two{display:grid;gap:32px;grid-template-columns:1fr 1fr;align-items:center}
-@media (max-width:820px){.two{grid-template-columns:1fr}}
-.two img{border-radius:var(--radius);border:1px solid var(--line)}
-ul.checks{list-style:none;padding:0;margin:0}
-ul.checks li{padding-left:28px;position:relative;margin:0 0 10px}
-ul.checks li::before{content:"✓";position:absolute;left:0;color:var(--brand);font-weight:700}
-
-.dl{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
-.dl .card{display:flex;flex-direction:column;gap:10px}
-.dl .card .btn{margin-top:auto;justify-content:center}
-.notice{margin-top:22px;padding:14px 18px;border-left:4px solid var(--brand);background:var(--bg);border-radius:8px;font-size:.95rem}
-
-details{border:1px solid var(--line);border-radius:12px;padding:0 18px;margin:0 0 12px;background:var(--bg)}
-summary{cursor:pointer;font-weight:600;padding:16px 0;list-style-position:outside}
-details p{margin:0 0 16px;color:var(--muted)}
-
-footer{padding:36px 0;border-top:1px solid var(--line);color:var(--muted);font-size:.9rem}
-footer .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between}
-footer a{color:var(--muted)}
-</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="./"><img src="assets/icon-64.png" alt="" width="32" height="32">ClipTyper</a>
-    <nav class="main" aria-label="Main">
-      <a href="#features">Features</a>
-      <a href="#targets">Tested with</a>
-      <a href="#download">Download</a>
-      <a href="#faq">FAQ</a>
-      <a class="gh" href="https://github.com/unpaved028/ClipTyper">GitHub</a>
+    <a class="brand" href="./">
+      <img src="assets/logo.svg" alt="" width="28" height="28">
+      <span>ClipTyper</span>
+    </a>
+    <nav class="main" aria-label="Main navigation">
+      <div class="nav-links">
+        <a href="#demo">Demo</a>
+        <a href="#finder">Settings Finder</a>
+        <a href="#layout-check">Layout Check</a>
+        <a href="#download">Download</a>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Theme: Auto">
+          <span aria-hidden="true" id="theme-icon">◐</span>
+          <span id="theme-label">Auto</span>
+        </button>
+        <a class="icon-btn" href="https://github.com/unpaved028/ClipTyper">GitHub</a>
+      </div>
     </nav>
   </div>
 </header>
 
 <main id="main">
-<section class="hero">
-  <div class="wrap">
-    <h1>Type the clipboard where paste is not available</h1>
-    <p class="lead">ClipTyper types your clipboard as real keystrokes into VM consoles, iLO and iDRAC, KVM-over-IP, serial consoles and remote sessions without a shared clipboard. Free and open source for Windows 10 and 11.</p>
-    <div class="cta">
-      <a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
-        Download for Windows
-      </a>
-      <a class="btn" href="https://github.com/unpaved028/ClipTyper">View on GitHub</a>
-    </div>
-    <p class="meta"><span id="version">Version 1.8.0</span> · Installer, no admin rights · MIT license · Zero telemetry</p>
-    <div class="winget" aria-label="Install with Winget">
-      <code id="winget-cmd">winget install unpaved028.ClipTyper</code>
-      <button type="button" id="copy-winget">Copy</button>
-    </div>
+  <!-- 1. Hero & Interactive Console Demo -->
+  <section class="hero" id="demo">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow"><span class="dot" aria-hidden="true"></span>v1.8.0 · Windows 10 &amp; 11</span>
+        <h1>Type the clipboard where Ctrl+V fails</h1>
+        <p class="hero-lead">Types your Windows clipboard as real keystrokes into iLO, iDRAC, VMRC, noVNC, KVM-over-IP, and locked-down RDP — no remote agent needed.</p>
+        <div class="cta-row">
+          <a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
+            Download Installer
+          </a>
+          <a class="btn" href="#download">Portable &amp; Slim</a>
+        </div>
+        <div class="winget-bar" aria-label="Install with Winget">
+          <code id="winget-cmd">winget install unpaved028.ClipTyper</code>
+          <button type="button" class="copy-mini" data-copy-target="winget-cmd">Copy</button>
+        </div>
+        <p class="trust-meta">
+          <span>MIT Open Source</span>
+          <span>·</span>
+          <span>No admin rights required</span>
+          <span>·</span>
+          <span>Zero telemetry</span>
+        </p>
+      </div>
 
-    <figure class="shot">
-      <img src="assets/demo.gif" width="1000" height="334" alt="In a remote console Ctrl+V does nothing; after Ctrl+Alt+V, ClipTyper types the clipboard as key presses">
-      <figcaption>A console that only accepts key presses, like iLO, iDRAC or noVNC: <kbd>Ctrl</kbd>+<kbd>V</kbd> does nothing, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> types the clipboard.</figcaption>
-    </figure>
-  </div>
-</section>
+      <div class="console-stage" aria-label="Interactive remote console demo">
+        <div class="clip-bar">
+          <div class="clip-label">
+            <strong>Clipboard:</strong>
+            <span class="clip-value" id="demo-clip-preview">K9#mP2@xQ7!vL4$z</span>
+          </div>
+          <div class="seg-group" role="group" aria-label="Demo clipboard mode">
+            <button type="button" class="seg-btn" id="mode-single" aria-pressed="true">Password</button>
+            <button type="button" class="seg-btn" id="mode-cred" aria-pressed="false">User&lt;Tab&gt;Pass</button>
+          </div>
+        </div>
 
-<section class="alt" id="why">
-  <div class="wrap two">
-    <div>
-      <h2>The last mile for text that cannot be pasted</h2>
-      <p>When <kbd>Ctrl</kbd>+<kbd>V</kbd> is not available, retyping passwords and commands by hand is slow and error-prone. ClipTyper reads the Windows clipboard on your trigger and types it character by character through the native <code>SendInput</code> API.</p>
-      <ul class="checks">
-        <li>No agent on the remote side, the server just sees typing</li>
-        <li>No admin rights for normal use</li>
-        <li>Right characters even when the console uses another keyboard layout</li>
-        <li>A focused alternative to AutoHotkey paste scripts and on-screen keyboards</li>
-      </ul>
+        <div class="console-window">
+          <div class="console-titlebar">
+            <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <span class="console-title">HPE iLO 6 HTML5 Console — 10.20.8.14</span>
+          </div>
+          <div class="console-screen">
+            <div class="c-dim">ProLiant DL380 Gen10 · Integrated Lights-Out 6</div>
+            <div class="c-dim">iLO 6 System Health: <span class="c-ok">OK</span></div>
+            <div class="c-warn">Remote Console active — keyboard input only</div>
+            <div class="c-line" id="demo-login-row">login: <span id="demo-login-text">root</span><span class="c-cursor" id="demo-login-cursor" hidden></span></div>
+            <div class="c-line" id="demo-pass-row">Password: <span id="demo-pass-text"></span><span class="c-cursor" id="demo-pass-cursor"></span></div>
+            <div class="console-banner idle" id="demo-banner" role="status" aria-live="polite">Ready — try Ctrl+V or trigger ClipTyper.</div>
+
+            <button type="button" class="edge-overlay" id="demo-overlay-btn" title="ClipTyper Floating Overlay — click to type (or stop while typing)" aria-label="ClipTyper Floating Overlay button: click to type clipboard">
+              <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                <circle cx="18" cy="18" r="15" stroke="#1E3A8A" stroke-width="2.5"/>
+                <circle cx="18" cy="18" r="15" stroke="#4C8BFF" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="94.25" transform="rotate(-90 18 18)" id="demo-ring" class="overlay-ring-progress"/>
+                <rect x="10" y="10.5" width="10" height="12.5" rx="2" fill="#E2E8F0"/>
+                <rect x="13" y="9" width="4" height="2.2" rx="0.8" fill="#64748B"/>
+                <rect x="16.5" y="16.5" width="7.8" height="7.4" rx="1.7" fill="#1D5EFF"/>
+                <rect x="18" y="18.8" width="1.6" height="1.5" rx="0.3" fill="#FFF"/>
+                <rect x="20.5" y="18.8" width="2.2" height="1.5" rx="0.3" fill="#FFF"/>
+              </svg>
+              <span class="edge-overlay-label" id="demo-overlay-label">Type</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="demo-controls">
+          <div class="demo-btn-group">
+            <button type="button" class="btn sm danger" id="demo-ctrlv">Try Ctrl+V</button>
+            <button type="button" class="btn sm primary" id="demo-type">Type <kbd>Ctrl+Alt+V</kbd></button>
+            <button type="button" class="btn sm" id="demo-abort" disabled>Abort <kbd>Esc</kbd></button>
+          </div>
+          <label class="speed-wrap" for="demo-speed">
+            Delay
+            <select id="demo-speed">
+              <option value="25">25 ms</option>
+              <option value="45" selected>45 ms</option>
+              <option value="60">60 ms</option>
+            </select>
+          </label>
+        </div>
+        <p class="demo-hint">Browser simulation — passwords stay visible here so you can watch keystrokes and the right-edge overlay.</p>
+        <noscript>
+          <p class="noscript-note">JavaScript is disabled: the interactive demo shows how <kbd>Ctrl+V</kbd> is ignored in HTML5 consoles while <kbd>Ctrl+Alt+V</kbd> or the floating edge overlay types the clipboard character by character.</p>
+        </noscript>
+      </div>
     </div>
-    <figure>
-      <img src="assets/ilo-console.png" width="1280" height="640" loading="lazy" alt="ClipTyper overlay on an HPE iLO remote console login, typing the clipboard as keystrokes">
-      <figcaption>HPE iLO remote console without paste, with the ClipTyper overlay on the right.</figcaption>
-    </figure>
-  </div>
-</section>
+  </section>
 
-<section id="features">
-  <div class="wrap">
-    <h2>Features</h2>
-    <p class="sub">Built for sysadmins who live in remote consoles.</p>
-    <div class="grid">
-      <div class="card"><h3>Two typing methods</h3><p>Characters (Unicode) for local apps and RDP, or key presses (VK Compatibility Mode) for iLO, iDRAC, VMRC, Hyper-V and KVM.</p></div>
-      <div class="card"><h3>Console keyboard layout</h3><p>Type into a US-layout iLO from a German PC. Characters the layout cannot produce are listed before typing, so a password is never typed wrong silently.</p></div>
-      <div class="card"><h3>Overlay for fullscreen</h3><p>A floating button for fullscreen RDP and KVM sessions that swallow hotkeys. Edge snap, multi-monitor, 25–200% size.</p></div>
-      <div class="card"><h3>Credential Auto-Type</h3><p>Two-stage user name and password with Tab, newline or custom delimiter, and optional clipboard clearing afterwards.</p></div>
-      <div class="card"><h3>Safe by design</h3><p>Escape to abort, stops when focus changes, confirms long texts, strips invisible and control characters.</p></div>
-      <div class="card"><h3>Flexible newlines</h3><p>Send line breaks as Enter, Shift+Enter, Space, or ignore them. Optional humanized timing for picky targets.</p></div>
-      <div class="card"><h3>Fits into Windows</h3><p>Tray app with configurable hotkeys, light and dark mode, Windows 11 style menus, crisp on scaled displays.</p></div>
-      <div class="card"><h3>Zero telemetry</h3><p>No analytics, no product metrics. The clipboard stays local. The only network call is an optional update check.</p></div>
+  <!-- 2. Settings Finder -->
+  <section class="alt" id="finder">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-kicker">Settings Finder</span>
+        <h2>Pick your console</h2>
+        <p class="section-sub">Select your target console and session mode to get tested settings, UI path, and a <code>settings.json</code> snippet.</p>
+      </div>
+
+      <div class="finder-grid">
+        <div class="finder-controls">
+          <div class="chip-grid" role="group" aria-label="Target console environment">
+            <button type="button" class="env-chip" data-env="vsphere" aria-pressed="false">VMware vSphere / VMRC</button>
+            <button type="button" class="env-chip" data-env="proxmox" aria-pressed="false">Proxmox VE noVNC / SPICE</button>
+            <button type="button" class="env-chip" data-env="hyperv" aria-pressed="false">Hyper-V VM Connection</button>
+            <button type="button" class="env-chip" data-env="ilo" aria-pressed="true">Dell iDRAC / HPE iLO / IPMI</button>
+            <button type="button" class="env-chip" data-env="kvm" aria-pressed="false">KVM-over-IP</button>
+            <button type="button" class="env-chip" data-env="rdp" aria-pressed="false">RDP / Citrix / Horizon</button>
+            <button type="button" class="env-chip" data-env="serial" aria-pressed="false">AWS EC2 / Azure Serial</button>
+            <button type="button" class="env-chip" data-env="teams" aria-pressed="false">MS Teams / Zoom Remote</button>
+            <button type="button" class="env-chip" data-env="web" aria-pressed="false">Web forms blocking paste</button>
+          </div>
+
+          <div class="toggle-stack">
+            <label class="check-row">
+              <input type="checkbox" id="finder-diff-layout" checked>
+              <span>Server uses a different keyboard layout (e.g. German PC → US server)</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="finder-fullscreen">
+              <span>Fullscreen session (remote window captures global hotkeys)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="finder-result" aria-live="polite">
+          <div class="finder-card">
+            <div class="finder-card-head">
+              <div>
+                <h3 id="finder-title">Dell iDRAC / HPE iLO / IPMI HTML5</h3>
+                <p class="finder-why" id="finder-why">Why paste fails: Canvas console accepts keystrokes only.</p>
+              </div>
+            </div>
+
+            <div class="rec-grid">
+              <div class="rec-item">
+                <span class="rec-label">Typing method</span>
+                <span class="rec-val" id="rec-method">Key presses (VK)</span>
+              </div>
+              <div class="rec-item">
+                <span class="rec-label">Keystroke delay</span>
+                <span class="rec-val" id="rec-delay">40–60 ms (50 ms)</span>
+              </div>
+              <div class="rec-item">
+                <span class="rec-label">Keyboard layout</span>
+                <span class="rec-val" id="rec-layout">Server layout (e.g. EN-US)</span>
+              </div>
+              <div class="rec-item">
+                <span class="rec-label">Newline &amp; trigger</span>
+                <span class="rec-val" id="rec-trigger">Enter · Ctrl+Alt+V</span>
+              </div>
+            </div>
+
+            <div class="click-path">
+              <strong>Where to set it in ClipTyper</strong>
+              <span id="finder-path">Settings → Typing: Delay 50 ms · Settings → Keyboard: Key presses (VK Compatibility Mode) + Target layout · Quick switch via Tray or Overlay right-click → Keyboard layout.</span>
+            </div>
+
+            <div class="json-box">
+              <div class="json-head">
+                <span>settings.json excerpt (SettingsManager.cs keys)</span>
+                <button type="button" class="copy-mini" data-copy-target="finder-json">Copy JSON</button>
+              </div>
+              <pre class="json-pre"><code id="finder-json">{
+  "KeystrokeDelayMs": 50,
+  "EnableVkCompatibilityMode": true,
+  "TargetKeyboardLayout": "00000409",
+  "NewlineHandling": 0,
+  "OverlayEnabled": false
+}</code></pre>
+            </div>
+            <p class="json-legend" id="finder-legend"><code>NewlineHandling</code>: <code>0</code> Enter, <code>1</code> Shift+Enter, <code>2</code> Space, <code>3</code> Ignore · <code>TargetKeyboardLayout</code>: <code>""</code> Same as PC, <code>"00000409"</code> English US.</p>
+          </div>
+        </div>
+      </div>
+
+      <noscript>
+        <div class="noscript-note">
+          <strong>Tested environments summary (JavaScript off):</strong>
+          <div class="table-scroll" tabindex="0">
+            <table class="noscript-table">
+              <thead><tr><th>Environment</th><th>Recommended settings</th></tr></thead>
+              <tbody>
+                <tr><td>VMware vSphere / VMRC</td><td>Delay 30–45 ms · Unicode or VK mode</td></tr>
+                <tr><td>Proxmox VE noVNC / SPICE</td><td>Delay 30–45 ms · Unicode · Newline: Enter</td></tr>
+                <tr><td>Hyper-V VM Connection</td><td>Delay 25–40 ms · Unicode</td></tr>
+                <tr><td>Dell iDRAC / HPE iLO / IPMI HTML5</td><td>Delay 40–60 ms · Key presses (VK) · Layout = server layout</td></tr>
+                <tr><td>KVM-over-IP</td><td>Overlay or hotkey · slower delay if laggy</td></tr>
+                <tr><td>RDP / Citrix / Horizon</td><td>Hotkey in windowed mode · Overlay in fullscreen</td></tr>
+                <tr><td>AWS EC2 / Azure Serial Console</td><td>Delay ~30 ms</td></tr>
+                <tr><td>MS Teams / Zoom Remote Control</td><td>VK Compatibility Mode · Newline: Shift+Enter for chat</td></tr>
+                <tr><td>Web forms that block paste</td><td>Credential Auto-Type · optional clipboard auto-clear</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </noscript>
     </div>
-  </div>
-</section>
+  </section>
 
-<section class="alt" id="targets">
-  <div class="wrap">
-    <h2>Tested with</h2>
-    <p class="sub">Where paste fails, and the settings that work.</p>
-    <div class="table-scroll">
-    <table>
-      <thead><tr><th>Environment</th><th>Why paste fails</th><th>What to use</th></tr></thead>
-      <tbody>
-        <tr><td><strong>VMware vSphere / VMRC</strong></td><td>Console has no clipboard channel</td><td>Delay 30–45 ms · Unicode or VK mode</td></tr>
-        <tr><td><strong>Proxmox VE noVNC / SPICE</strong></td><td>Browser console is not the OS clipboard</td><td>Delay 30–45 ms · Unicode · Newline: Enter</td></tr>
-        <tr><td><strong>Hyper-V VM Connection</strong></td><td>Limited clipboard bridging</td><td>Delay 25–40 ms · Unicode</td></tr>
-        <tr><td><strong>Dell iDRAC / HPE iLO / IPMI HTML5</strong></td><td>Canvas console accepts keystrokes only</td><td>Delay 40–60 ms · Key presses (VK) · Keyboard layout = server layout</td></tr>
-        <tr><td><strong>KVM-over-IP</strong> (Raritan and similar)</td><td>No clipboard pipe into the session</td><td>Overlay or hotkey · slower delay if laggy</td></tr>
-        <tr><td><strong>RDP / Citrix / Horizon</strong> without shared clipboard</td><td>Clipboard redirection not available</td><td>Hotkey in windowed mode · Overlay in fullscreen</td></tr>
-        <tr><td><strong>AWS EC2 / Azure Serial Console</strong></td><td>Raw TTY stream</td><td>Delay ~30 ms</td></tr>
-        <tr><td><strong>MS Teams / Zoom remote control</strong></td><td>Viewer clipboard not bridged</td><td>VK Compatibility Mode · Newline: Shift+Enter for chat</td></tr>
-        <tr><td><strong>Web forms that block paste</strong></td><td>The page ignores paste events</td><td>Credential Auto-Type · optional clipboard auto-clear</td></tr>
-      </tbody>
-    </table>
+  <!-- 3. Keyboard Layout Check -->
+  <section id="layout-check">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-kicker">Keyboard Layout Check</span>
+        <h2>German PC → US iLO, without garbled passwords</h2>
+        <p class="section-sub">Compare raw key positions against ClipTyper’s console layout translation before you type.</p>
+      </div>
+
+      <div class="privacy-banner">
+        <span class="privacy-badge">100% local in browser</span>
+        <span>Simulates 5 layouts from <code>KeyboardLayout.cs</code> locally; on Windows, ClipTyper queries real OS layout tables across 23+ layouts.</span>
+      </div>
+
+      <div class="layout-panel">
+        <div class="layout-controls">
+          <div class="field">
+            <label for="pc-layout">Your PC layout</label>
+            <select id="pc-layout">
+              <option value="00000407" selected>German (Germany) · 00000407</option>
+              <option value="00000409">English (United States) · 00000409</option>
+              <option value="00000809">English (United Kingdom) · 00000809</option>
+              <option value="00000807">German (Switzerland) · 00000807</option>
+              <option value="0000040C">French (France) · 0000040C</option>
+            </select>
+          </div>
+          <button type="button" class="swap-btn" id="swap-layouts" title="Swap PC and console layouts" aria-label="Swap PC and console layouts">⇄</button>
+          <div class="field">
+            <label for="target-layout">Remote console layout</label>
+            <select id="target-layout">
+              <option value="00000409" selected>English (United States) · 00000409</option>
+              <option value="00000809">English (United Kingdom) · 00000809</option>
+              <option value="00000407">German (Germany) · 00000407</option>
+              <option value="00000807">German (Switzerland) · 00000807</option>
+              <option value="0000040C">French (France) · 0000040C</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="field">
+            <label for="layout-sample">Sample password or command</label>
+            <input type="text" id="layout-sample" value="P@ss-w0rd/zY{1}\ä€" spellcheck="false" autocomplete="off">
+          </div>
+          <div class="presets" role="group" aria-label="Sample presets">
+            <button type="button" class="preset-btn" data-preset="P@ss-w0rd/zY{1}\ä€">Mixed password</button>
+            <button type="button" class="preset-btn" data-preset="grep -rn 'err|warn' /var/log/">Linux command</button>
+            <button type="button" class="preset-btn" data-preset="A@z[1]#é&£§">AZERTY / Swiss</button>
+          </div>
+        </div>
+
+        <div class="layout-results" aria-live="polite">
+          <div class="state-card is-bad">
+            <div class="state-head">
+              <h3>Without target layout</h3>
+              <span class="pill bad" id="raw-pill">9 altered</span>
+            </div>
+            <div class="char-stream" id="raw-output">P<span class="ch ch-mismatch">q</span>ss<span class="ch ch-mismatch">/</span>w0rd<span class="ch ch-mismatch">&amp;</span><span class="ch ch-mismatch">y</span><span class="ch ch-mismatch">Z</span><span class="ch ch-mismatch">7</span>1<span class="ch ch-mismatch">0</span><span class="ch ch-mismatch">-</span><span class="ch ch-mismatch">'</span><span class="ch ch-mismatch">e</span></div>
+            <p class="state-note" id="raw-note">Raw PC key positions interpreted by the console layout.</p>
+          </div>
+
+          <div class="state-card is-good">
+            <div class="state-head">
+              <h3>With ClipTyper (VK + layout)</h3>
+              <span class="pill good" id="vk-pill">15 / 17 mapped</span>
+            </div>
+            <div class="char-stream" id="vk-output"><span class="ch ch-ok">P@ss-w0rd/zY{1}\</span><span class="ch ch-skip">ä€</span></div>
+            <div class="mod-list" id="vk-mods">
+              <span class="mod-tag">@: Shift+2</span>
+              <span class="mod-tag">{: Shift+[</span>
+              <span class="mod-tag">}: Shift+]</span>
+            </div>
+            <p class="state-note" id="vk-note">Typed using the console layout’s keys and modifiers.</p>
+          </div>
+
+          <div class="state-card is-warn">
+            <div class="state-head">
+              <h3>Pre-typing warning</h3>
+              <span class="pill warn" id="unmap-pill">2 unmappable</span>
+            </div>
+            <div class="char-stream" id="unmap-output"><span class="ch ch-skip">ä</span> <span class="ch ch-skip">€</span></div>
+            <p class="state-note" id="unmap-note">Shown before typing starts so passwords never fail silently.</p>
+          </div>
+        </div>
+      </div>
     </div>
-    <p class="meta" style="margin-top:14px">Tested another console? Open a <a href="https://github.com/unpaved028/ClipTyper/issues/new?template=target_compatibility.md">Target Compatibility Report</a>.</p>
-  </div>
-</section>
+  </section>
 
-<section id="how">
-  <div class="wrap">
-    <h2>How it works</h2>
-    <p class="sub">Clipboard text → SendInput (Unicode or VK keystrokes) → focused window.</p>
-    <ol class="steps">
-      <li><strong>Start ClipTyper.</strong><br>It sits in the notification area.</li>
-      <li><strong>Copy text</strong> with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
-      <li><strong>Focus the console</strong> or remote window.</li>
-      <li><strong>Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd>.</strong><br>ClipTyper types it. <kbd>Esc</kbd> aborts.</li>
-    </ol>
-  </div>
-</section>
+  <!-- 4. Practical Features (4 focused blocks) -->
+  <section class="alt" id="features">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-kicker">Practical Features</span>
+        <h2>Built for real remote sessions</h2>
+      </div>
 
-<section class="alt" id="download">
-  <div class="wrap">
-    <h2>Download</h2>
-    <p class="sub">Free for Windows 10 and 11. Not sure which one? Use the Installer.</p>
-    <div class="dl">
-      <div class="card"><h3>Installer</h3><p>Non-admin Setup.exe with Start Menu entry and autostart. No .NET runtime needed.</p><a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">ClipTyper-Setup.exe</a></div>
-      <div class="card"><h3>Portable</h3><p>Self-contained single .exe. Settings stay next to the program. No .NET runtime needed.</p><a class="btn" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Portable.exe">ClipTyper-Portable.exe</a></div>
-      <div class="card"><h3>Slim</h3><p>Under 1 MB. Needs the <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 Desktop Runtime</a>.</p><a class="btn" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Slim.exe">ClipTyper-Slim.exe</a></div>
+      <div class="features-grid">
+        <article class="feature-block">
+          <div>
+            <h3>Fullscreen edge overlay &amp; quick menu</h3>
+            <p>Docks to any screen edge (25–200% scale, multi-monitor) and types into your previous window without stealing focus. Right-click to toggle VK mode or switch console layouts inside fullscreen RDP/KVM.</p>
+          </div>
+          <div class="mini-visual" aria-hidden="true">
+            <div class="vis-overlay-scene">
+              <div class="win-menu">
+                <div class="win-menu-item active"><span>✓ VK Compatibility Mode</span></div>
+                <div class="win-menu-item"><span>Keyboard layout: English (US)</span><span>▸</span></div>
+                <div class="win-menu-item"><span>Hide Overlay</span></div>
+              </div>
+              <div class="vis-edge-tab">
+                <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+                  <rect x="5" y="6" width="17" height="20" rx="3" fill="#E2E8F0"/>
+                  <rect x="14" y="15" width="12" height="11" rx="2.5" fill="#1D5EFF"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="feature-block">
+          <div>
+            <h3>Two-stage Credential Auto-Type</h3>
+            <p>Splits only when the clipboard has exactly two parts (<code>Tab</code>, newline, or custom delimiter), leaving multi-line scripts intact. Verifies window focus before the password and optionally clears the clipboard afterwards.</p>
+          </div>
+          <div class="mini-visual" aria-hidden="true">
+            <div class="vis-cred">
+              <span class="vis-step">admin</span>
+              <span class="vis-arrow">→</span>
+              <span class="vis-step">Tab · Focus check</span>
+              <span class="vis-arrow">→</span>
+              <span class="vis-step">••••••••</span>
+              <span class="vis-arrow">→</span>
+              <span class="vis-step">Clear (opt.)</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="feature-block">
+          <div>
+            <h3>Safeguards before and during typing</h3>
+            <p>Press <kbd>Esc</kbd> or switch windows to stop immediately, with prompts before Administrator windows or texts over 5,000 characters. Strips hidden control characters and neutralizes Caps Lock in VK mode.</p>
+          </div>
+          <div class="mini-visual" aria-hidden="true">
+            <div class="vis-guards">
+              <div class="guard-pill">Esc &amp; focus-loss abort</div>
+              <div class="guard-pill">Admin window warning</div>
+              <div class="guard-pill">Invisible char sanitize</div>
+              <div class="guard-pill">Caps Lock neutralized</div>
+              <div class="guard-pill">5,000+ char confirm</div>
+              <div class="guard-pill">Single-instance guard</div>
+            </div>
+          </div>
+        </article>
+
+        <article class="feature-block">
+          <div>
+            <h3>Clean Windows 10/11 integration</h3>
+            <p>Five-tab Settings dialog with System, Light, and Dark themes plus configurable hotkeys (<code>Ctrl+Alt+V</code>, <code>Ctrl+Shift+H</code>). Available as a per-user installer or portable single <code>.exe</code>.</p>
+          </div>
+          <div class="mini-visual" aria-hidden="true">
+            <div class="vis-tabs">
+              <span class="vis-tab">Typing</span>
+              <span class="vis-tab is-on">Keyboard</span>
+              <span class="vis-tab">Credentials</span>
+              <span class="vis-tab">Overlay</span>
+              <span class="vis-tab">General</span>
+            </div>
+          </div>
+        </article>
+      </div>
     </div>
-    <div class="grid" style="margin-top:18px">
-      <div class="card"><h3>Winget</h3><p><code>winget install unpaved028.ClipTyper</code></p></div>
-      <div class="card"><h3>Scoop</h3><p><code>scoop bucket add unpaved028 https://github.com/unpaved028/scoop-bucket</code><br><code>scoop install unpaved028/cliptyper</code></p></div>
-    </div>
-    <p class="notice"><strong>Official downloads only from GitHub Releases or Winget.</strong> Third-party mirrors may ship outdated or wrapped builds. Every release has <a href="https://github.com/unpaved028/ClipTyper/releases/latest">SHA256SUMS.txt</a>. See the <a href="https://github.com/unpaved028/ClipTyper/blob/master/CODE_SIGNING.md">code signing policy</a> and <a href="https://github.com/unpaved028/ClipTyper/blob/master/SECURITY.md">security policy</a>.</p>
-  </div>
-</section>
+  </section>
 
-<section id="faq">
-  <div class="wrap">
-    <h2>FAQ</h2>
-    <p class="sub">Common questions about typing into consoles.</p>
-    <details><summary>Why does Ctrl+V not work in my iLO, iDRAC or VM console?</summary><p>Remote consoles like HPE iLO, Dell iDRAC, VMware VMRC, Proxmox noVNC and KVM-over-IP only pass key presses to the server. There is no clipboard channel, so pasted text never arrives. ClipTyper types the clipboard as individual key presses instead.</p></details>
-    <details><summary>Do I need to install anything on the remote server?</summary><p>No. ClipTyper runs only on your Windows PC and simulates keystrokes with the native SendInput API. The remote side sees normal typing.</p></details>
-    <details><summary>Special characters in my password come out wrong. What can I do?</summary><p>The console probably uses a different keyboard layout than your PC. In Settings → Keyboard, choose Key presses (VK Compatibility Mode) and set the keyboard layout to the server's layout. ClipTyper then presses the right keys and lists characters the layout cannot produce before typing.</p></details>
-    <details><summary>Does ClipTyper send my clipboard anywhere?</summary><p>No. ClipTyper has zero telemetry. The clipboard is read only when you trigger typing and is never written to disk or sent to a server. The only network call is an optional update check against GitHub Releases, which can be turned off.</p></details>
-    <details><summary>Does ClipTyper need administrator rights?</summary><p>No. The installer installs per user and the Portable build is a single exe. Windows does not let a non-elevated program type into Administrator windows, and ClipTyper respects that.</p></details>
-    <details><summary>How do I use ClipTyper in fullscreen RDP or KVM sessions?</summary><p>Fullscreen sessions often capture global hotkeys. Turn on the floating overlay (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>), hover the screen edge and click the button to type into the previously focused window.</p></details>
-    <details><summary>Is ClipTyper free?</summary><p>Yes. ClipTyper is free and open source under the MIT license. Official downloads are only on GitHub Releases and Winget.</p></details>
-  </div>
-</section>
+  <!-- 5. Fair Comparison -->
+  <section id="alternatives">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-kicker">Fair Comparison</span>
+        <h2>How it compares to alternatives</h2>
+        <p class="section-sub">Filter by scenario to see when ClipTyper fits best and when another tool is simpler.</p>
+      </div>
+
+      <div class="filter-bar" role="group" aria-label="Filter comparison by scenario">
+        <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="filter-chip" data-filter="consoles" aria-pressed="false">VM &amp; iLO/iDRAC</button>
+        <button type="button" class="filter-chip" data-filter="layout" aria-pressed="false">Layout mismatch</button>
+        <button type="button" class="filter-chip" data-filter="fullscreen" aria-pressed="false">Fullscreen</button>
+        <button type="button" class="filter-chip" data-filter="creds" aria-pressed="false">Stored logins</button>
+      </div>
+
+      <p class="table-scroll-hint" aria-hidden="true">Swipe table horizontally →</p>
+      <div class="table-scroll" tabindex="0">
+        <table class="cmp">
+          <thead>
+            <tr>
+              <th>Approach</th>
+              <th>Any text</th>
+              <th>Console layouts</th>
+              <th>Fullscreen overlay</th>
+              <th>Best fit</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-tags="consoles layout fullscreen creds">
+              <td><strong>ClipTyper</strong></td>
+              <td><span class="cmp-yes">✓</span> Any clipboard text</td>
+              <td><span class="cmp-yes">✓</span> 23+ layouts + check</td>
+              <td><span class="cmp-yes">✓</span> Edge overlay</td>
+              <td>Mixed consoles &amp; layouts</td>
+            </tr>
+            <tr data-tags="consoles">
+              <td><strong>Console built-in paste</strong></td>
+              <td><span class="cmp-yes">✓</span> Where supported</td>
+              <td><span class="cmp-mid">~</span> Vendor-dependent</td>
+              <td><span class="cmp-no">–</span> Inside viewer</td>
+              <td>Console already has it</td>
+            </tr>
+            <tr data-tags="consoles layout">
+              <td><strong>AutoHotkey script</strong></td>
+              <td><span class="cmp-yes">✓</span> Custom script</td>
+              <td><span class="cmp-no">–</span> DIY mapping</td>
+              <td><span class="cmp-no">–</span> DIY</td>
+              <td>Existing AHK workflows</td>
+            </tr>
+            <tr data-tags="fullscreen">
+              <td><strong>On-Screen Keyboard</strong></td>
+              <td><span class="cmp-no">–</span> Manual clicks</td>
+              <td><span class="cmp-no">–</span> Local layout only</td>
+              <td><span class="cmp-yes">✓</span> On screen</td>
+              <td>A few missing keys</td>
+            </tr>
+            <tr data-tags="creds">
+              <td><strong>Password manager auto-type</strong></td>
+              <td><span class="cmp-no">–</span> Vault entries only</td>
+              <td><span class="cmp-mid">~</span> Varies by tool</td>
+              <td><span class="cmp-no">–</span> Hotkey / menu</td>
+              <td>Stored vault logins</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Security, Privacy & Real-World Proof -->
+  <section class="alt" id="security">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-kicker">Trust &amp; Architecture</span>
+        <h2>Local by design, verifiable in source</h2>
+      </div>
+
+      <div class="flow-card">
+        <svg class="flow-svg" viewBox="0 0 920 96" role="img" aria-label="Data flow: Windows Clipboard (read on trigger) to ClipTyper (Unicode or VK + Layout) to Focused Window (no remote agent)">
+          <rect x="8" y="8" width="256" height="80" rx="12" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="1.5"/>
+          <text x="136" y="42" text-anchor="middle" fill="var(--text)" font-size="16" font-weight="700" font-family="system-ui, sans-serif">Windows Clipboard</text>
+          <text x="136" y="65" text-anchor="middle" fill="var(--text-muted)" font-size="13" font-family="ui-monospace, monospace">Read on trigger only</text>
+
+          <path d="M274 48 H322" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M316 41 L325 48 L316 55" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+          <rect x="334" y="8" width="256" height="80" rx="12" fill="var(--accent-tint)" stroke="var(--accent)" stroke-width="1.5"/>
+          <text x="462" y="42" text-anchor="middle" fill="var(--text)" font-size="16" font-weight="700" font-family="system-ui, sans-serif">ClipTyper</text>
+          <text x="462" y="65" text-anchor="middle" fill="var(--accent)" font-size="13" font-family="ui-monospace, monospace">Unicode or VK + Layout</text>
+
+          <path d="M600 48 H648" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M642 41 L651 48 L642 55" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+          <rect x="660" y="8" width="252" height="80" rx="12" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="1.5"/>
+          <text x="786" y="42" text-anchor="middle" fill="var(--text)" font-size="16" font-weight="700" font-family="system-ui, sans-serif">Focused Window</text>
+          <text x="786" y="65" text-anchor="middle" fill="var(--ok)" font-size="13" font-family="ui-monospace, monospace">No remote agent needed</text>
+        </svg>
+      </div>
+
+      <div class="security-grid">
+        <ul class="check-list">
+          <li><strong>Zero telemetry &amp; local clipboard:</strong> Read in memory only on trigger; never logged or sent anywhere (optional daily update check can be disabled).</li>
+          <li><strong>No keylogger or clipboard watcher:</strong> Only reacts to your chosen shortcut and never monitors clipboard history.</li>
+          <li><strong>Respects Windows permissions:</strong> Runs without admin rights and warns instead of silently failing on Administrator windows.</li>
+          <li><strong>Transparent builds:</strong> MIT open source with <code>SHA256SUMS.txt</code>; v1.8.0 Setup scanned <strong>0/68</strong> on VirusTotal (not code-signed yet — see <a href="https://github.com/unpaved028/ClipTyper/blob/master/SECURITY.md">SECURITY.md</a> &amp; <a href="https://github.com/unpaved028/ClipTyper/blob/master/CODE_SIGNING.md">CODE_SIGNING.md</a>).</li>
+        </ul>
+
+        <figure class="proof-figure">
+          <img src="assets/ilo-console.png" width="800" height="400" loading="lazy" alt="Real HPE iLO 6 remote console session with the ClipTyper floating overlay on the right edge">
+          <figcaption>HPE iLO 6 HTML5 console with ClipTyper’s floating overlay docked at the right edge.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Download & Installation -->
+  <section id="download">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-kicker">Download &amp; Install</span>
+        <h2>Get ClipTyper v1.8.0 for Windows 10/11</h2>
+        <p class="section-sub">Free and open source under the MIT license. Not sure which build to pick? Choose the <strong>Installer</strong>.</p>
+      </div>
+
+      <div class="dl-grid">
+        <article class="dl-card featured">
+          <div class="dl-card-head">
+            <h3>Installer</h3>
+            <span class="pill good">Recommended</span>
+          </div>
+          <p>Per-user Setup.exe without administrator privileges. Adds Start Menu shortcut and optional Windows autostart.</p>
+          <ul class="dl-specs">
+            <li>• .NET 10 runtime: <strong>Included</strong></li>
+            <li>• Settings: <code>%AppData%\ClipTyper\settings.json</code></li>
+          </ul>
+          <a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">Download ClipTyper-Setup.exe</a>
+        </article>
+
+        <article class="dl-card">
+          <div class="dl-card-head">
+            <h3>Portable</h3>
+          </div>
+          <p>Self-contained single executable for USB drives or jump hosts. No installation and no Windows startup entry.</p>
+          <ul class="dl-specs">
+            <li>• .NET 10 runtime: <strong>Included</strong></li>
+            <li>• Settings: next to the <code>.exe</code></li>
+          </ul>
+          <a class="btn" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Portable.exe">Download ClipTyper-Portable.exe</a>
+        </article>
+
+        <article class="dl-card">
+          <div class="dl-card-head">
+            <h3>Slim</h3>
+          </div>
+          <p>Minimal footprint under 1 MB for machines that already have the .NET 10 Desktop Runtime installed.</p>
+          <ul class="dl-specs">
+            <li>• .NET 10 runtime: <strong>Required</strong> (<a href="https://dotnet.microsoft.com/download/dotnet/10.0">get runtime</a>)</li>
+            <li>• Settings: next to the <code>.exe</code></li>
+          </ul>
+          <a class="btn" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Slim.exe">Download ClipTyper-Slim.exe</a>
+        </article>
+      </div>
+
+      <div class="pkg-grid">
+        <div class="pkg-card">
+          <h3>Winget</h3>
+          <div class="cmd-box">
+            <pre id="dl-winget">winget install unpaved028.ClipTyper</pre>
+            <button type="button" class="copy-mini" data-copy-target="dl-winget">Copy</button>
+          </div>
+        </div>
+        <div class="pkg-card">
+          <h3>Scoop (Portable build, keeps settings)</h3>
+          <div class="cmd-box">
+            <pre id="dl-scoop">scoop bucket add unpaved028 https://github.com/unpaved028/scoop-bucket
+scoop install unpaved028/cliptyper</pre>
+            <button type="button" class="copy-mini" data-copy-target="dl-scoop">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="integrity-box">
+        <strong>Official downloads only from <a href="https://github.com/unpaved028/ClipTyper/releases/latest">GitHub Releases</a> or Winget.</strong> Third-party download mirrors may distribute outdated or wrapped files. Verify downloads with <a href="https://github.com/unpaved028/ClipTyper/releases/latest"><code>SHA256SUMS.txt</code></a>.
+        <div class="hash-line">
+          <span>v1.8.0 <code>ClipTyper-Setup.exe</code> SHA-256:</span>
+          <code class="hash-code" id="setup-sha256">d115c50fbdbea9e48f90871cf70c3650bb146c10521d086335d770b3b2ef48fc</code>
+          <button type="button" class="copy-mini" data-copy-target="setup-sha256">Copy</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. FAQ & Footer -->
+  <section class="alt" id="faq">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="section-kicker">FAQ</span>
+        <h2>Frequently asked questions</h2>
+      </div>
+      <div class="faq-list">
+        <details>
+          <summary>Why does Ctrl+V not work in my iLO, iDRAC or VM console?</summary>
+          <p>Remote consoles like HPE iLO, Dell iDRAC, VMware VMRC, Proxmox noVNC and KVM-over-IP only pass key presses to the server. There is no clipboard channel, so pasted text never arrives. ClipTyper types the clipboard as individual key presses instead.</p>
+        </details>
+        <details>
+          <summary>Do I need to install anything on the remote server?</summary>
+          <p>No. ClipTyper runs only on your Windows PC and simulates keystrokes with the native SendInput API. The remote side sees normal typing.</p>
+        </details>
+        <details>
+          <summary>Special characters in my password come out wrong. What can I do?</summary>
+          <p>The console probably uses a different keyboard layout than your PC. In Settings -&gt; Keyboard, choose Key presses (VK Compatibility Mode) and set the keyboard layout to the server's layout. ClipTyper then presses the right keys and lists characters the layout cannot produce before typing.</p>
+        </details>
+        <details>
+          <summary>Does ClipTyper send my clipboard anywhere?</summary>
+          <p>No. ClipTyper has zero telemetry. The clipboard is read only when you trigger typing and is never written to disk or sent to a server. The only network call is an optional update check against GitHub Releases, which can be turned off.</p>
+        </details>
+        <details>
+          <summary>Does ClipTyper need administrator rights?</summary>
+          <p>No. The installer installs per user and the Portable build is a single exe. Windows does not let a non-elevated program type into Administrator windows, and ClipTyper respects that.</p>
+        </details>
+        <details>
+          <summary>How do I use ClipTyper in fullscreen RDP or KVM sessions?</summary>
+          <p>Fullscreen sessions often capture global hotkeys. Turn on the floating overlay (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>), hover the screen edge and click the button to type into the previously focused window.</p>
+        </details>
+        <details>
+          <summary>Is ClipTyper free?</summary>
+          <p>Yes. ClipTyper is free and open source under the MIT license. Official downloads are only on GitHub Releases and Winget.</p>
+        </details>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>ClipTyper · MIT license · No cookies, no tracking on this site either.</span>
-    <span>
-      <a href="https://github.com/unpaved028/ClipTyper">Source</a> ·
-      <a href="https://github.com/unpaved028/ClipTyper/releases">Releases</a> ·
-      <a href="https://github.com/unpaved028/ClipTyper/issues">Issues</a> ·
+    <span>ClipTyper · MIT License · No cookies, no tracking, no external requests.</span>
+    <div class="footer-links">
+      <a href="https://github.com/unpaved028/ClipTyper">Source</a>
+      <a href="https://github.com/unpaved028/ClipTyper/releases">Releases</a>
+      <a href="https://github.com/unpaved028/ClipTyper/issues">Issues</a>
       <a href="https://github.com/unpaved028/ClipTyper/blob/master/SECURITY.md">Security</a>
-    </span>
+      <a href="https://github.com/unpaved028/ClipTyper/blob/master/CODE_SIGNING.md">Code Signing</a>
+    </div>
   </div>
 </footer>
-
-<script>
-(function(){
-  var b=document.getElementById('copy-winget');
-  b.addEventListener('click',function(){
-    var t=document.getElementById('winget-cmd').textContent;
-    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)},function(){});
-  });
-  // Show the newest release tag; the static text stays if GitHub cannot be reached.
-  fetch('https://api.github.com/repos/unpaved028/ClipTyper/releases/latest',{headers:{Accept:'application/vnd.github+json'}})
-    .then(function(r){return r.ok?r.json():null})
-    .then(function(j){if(j&&j.tag_name){document.getElementById('version').textContent='Version '+j.tag_name.replace(/^v/,'');}})
-    .catch(function(){});
-})();
-</script>
 </body>
 </html>
