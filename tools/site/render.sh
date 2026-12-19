@@ -3,7 +3,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-DOCS_ASSETS="$REPO_ROOT/docs/assets"
+DOCS_DIR="$REPO_ROOT/docs"
+DOCS_ASSETS="$DOCS_DIR/assets"
+MEDIA_DIR="$REPO_ROOT/media"
 
 TMP_DIR="$(mktemp -d /tmp/cliptyper-render-XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -31,35 +33,58 @@ render_shot() {
 # 1. Social Preview (1280x640)
 render_shot "file://$SCRIPT_DIR/social-preview.html" "$DOCS_ASSETS/social-preview.png" "1280,640"
 
-# 2. Icon 64x64 (transparent background from docs/assets/logo.svg)
-LOGO_SVG="$(cat "$DOCS_ASSETS/logo.svg")"
-cat > "$TMP_DIR/icon64.html" <<EOF
-<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><style>
-html,body{margin:0;padding:0;width:64px;height:64px;overflow:hidden;background:transparent;display:grid;place-items:center}
-svg{width:64px;height:64px;display:block}
-</style></head>
-<body>$LOGO_SVG</body>
-</html>
-EOF
-render_shot "file://$TMP_DIR/icon64.html" "$DOCS_ASSETS/icon-64.png" "64,64" "--default-background-color=00000000"
+# 2. Copy real app icon (256x256)
+cp "$MEDIA_DIR/ClipTyper_256.png" "$DOCS_ASSETS/icon-256.png"
 
-# 3. Apple Touch Icon 180x180 (opaque slate background for iOS)
+# 3. Icon 64x64 (transparent background from media/ClipTyper_256.png)
+ffmpeg -y -loglevel error \
+  -i "$MEDIA_DIR/ClipTyper_256.png" \
+  -vf "scale=64:64:flags=lanczos" \
+  "$DOCS_ASSETS/icon-64.png"
+
+# 4. Apple Touch Icon 180x180 (opaque steel-blue background matching the app icon)
 cat > "$TMP_DIR/apple180.html" <<EOF
 <!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><style>
-html,body{margin:0;padding:0;width:180px;height:180px;overflow:hidden;background:radial-gradient(circle at 30% 25%, #1E293B, #0F172A 72%);display:grid;place-items:center}
-svg{width:128px;height:128px;display:block}
+html,body{margin:0;padding:0;width:180px;height:180px;overflow:hidden;background:#6E8AA6;display:grid;place-items:center}
+img{width:180px;height:180px;display:block}
 </style></head>
-<body>$LOGO_SVG</body>
+<body><img src="file://$MEDIA_DIR/ClipTyper_256.png" alt=""></body>
 </html>
 EOF
 render_shot "file://$TMP_DIR/apple180.html" "$DOCS_ASSETS/apple-touch-icon.png" "180,180"
 
-# 4. Optimize real-world proof image (docs/assets/ilo-console.png) from media/github-social-preview.png
-if [[ -f "$REPO_ROOT/media/github-social-preview.png" ]]; then
+# 5. Multi-size favicon.ico (16, 32, 48 px extracted from media/ClipTyper.ico)
+python3 - "$MEDIA_DIR/ClipTyper.ico" "$DOCS_DIR/favicon.ico" <<'PY'
+import struct, sys
+
+src, dst = sys.argv[1], sys.argv[2]
+data = open(src, "rb").read()
+reserved, ico_type, count = struct.unpack("<HHH", data[:6])
+wanted = {16, 32, 48}
+frames = []
+for i in range(count):
+    entry = data[6 + i * 16: 6 + (i + 1) * 16]
+    w, h, cc, res, planes, bpp, size, off = struct.unpack("<BBBBHHII", entry)
+    dim = w or 256
+    if dim in wanted:
+        frames.append((entry[:8], data[off:off + size]))
+
+frames.sort(key=lambda item: item[0][0])
+offset = 6 + 16 * len(frames)
+entries_out = bytearray()
+blobs_out = bytearray()
+for meta, blob in frames:
+    entries_out += meta + struct.pack("<II", len(blob), offset + len(blobs_out))
+    blobs_out += blob
+
+with open(dst, "wb") as f:
+    f.write(struct.pack("<HHH", reserved, ico_type, len(frames)) + bytes(entries_out) + bytes(blobs_out))
+PY
+
+# 6. Optimize real-world proof image (docs/assets/ilo-console.png) from media/github-social-preview.png
+if [[ -f "$MEDIA_DIR/github-social-preview.png" ]]; then
   cat > "$TMP_DIR/ilo.html" <<EOF
 <!DOCTYPE html>
 <html>
@@ -67,7 +92,7 @@ if [[ -f "$REPO_ROOT/media/github-social-preview.png" ]]; then
 html,body{margin:0;padding:0;width:800px;height:400px;overflow:hidden;background:#000}
 img{width:800px;height:400px;display:block;object-fit:cover}
 </style></head>
-<body><img src="file://$REPO_ROOT/media/github-social-preview.png" alt=""></body>
+<body><img src="file://$MEDIA_DIR/github-social-preview.png" alt=""></body>
 </html>
 EOF
   render_shot "file://$TMP_DIR/ilo.html" "$TMP_DIR/ilo-800.png" "800,400"
@@ -81,4 +106,4 @@ EOF
   fi
 fi
 
-ls -lh "$DOCS_ASSETS/social-preview.png" "$DOCS_ASSETS/icon-64.png" "$DOCS_ASSETS/apple-touch-icon.png" "$DOCS_ASSETS/ilo-console.png"
+ls -lh "$DOCS_ASSETS/social-preview.png" "$DOCS_ASSETS/icon-256.png" "$DOCS_ASSETS/icon-64.png" "$DOCS_ASSETS/apple-touch-icon.png" "$DOCS_DIR/favicon.ico" "$DOCS_ASSETS/ilo-console.png"

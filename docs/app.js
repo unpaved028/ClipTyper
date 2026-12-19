@@ -104,7 +104,7 @@
   var demoOverlayLabel = document.getElementById('demo-overlay-label');
   var demoRing = document.getElementById('demo-ring');
 
-  var RING_CIRC = 94.25;
+  var RING_CIRC = 97.39;
   var demoState = {
     mode: 'single',
     typing: false,
@@ -202,7 +202,7 @@
       demoPassCursor.hidden = false;
       setRingProgress(1);
       demoOverlayBtn.classList.add('is-done');
-      stopTyping('Done — typed ' + total + ' keystrokes (reduced motion).', 'done', true);
+      stopTyping('Done. Typed ' + total + ' keystrokes (reduced motion).', 'done', true);
       return;
     }
 
@@ -214,8 +214,8 @@
         demoOverlayBtn.classList.add('is-done');
         stopTyping(
           demoState.mode === 'cred'
-            ? 'Done — 2-stage login typed.'
-            : 'Done — ' + DEMO_PASS.length + ' keystrokes typed.',
+            ? 'Done. Two-stage login typed.'
+            : 'Done. ' + DEMO_PASS.length + ' keystrokes typed.',
           'done',
           true
         );
@@ -245,7 +245,7 @@
 
   function onOverlayClick() {
     if (demoState.typing) {
-      stopTyping('Stopped from overlay — partial text kept.', 'blocked', false);
+      stopTyping('Stopped from overlay. Partial text kept.', 'blocked', false);
     } else {
       startTyping();
     }
@@ -258,7 +258,7 @@
       demoModeSingle.setAttribute('aria-pressed', 'true');
       demoModeCred.setAttribute('aria-pressed', 'false');
       resetConsoleFields();
-      setBanner('idle', 'Ready — try Ctrl+V or trigger ClipTyper.');
+      setBanner('idle', 'Ready. Try Ctrl+V or start ClipTyper.');
     });
 
     demoModeCred.addEventListener('click', function () {
@@ -267,24 +267,24 @@
       demoModeSingle.setAttribute('aria-pressed', 'false');
       demoModeCred.setAttribute('aria-pressed', 'true');
       resetConsoleFields();
-      setBanner('idle', '2-stage mode ready — will type username, Tab, then password.');
+      setBanner('idle', 'Two-stage mode ready. Types username, Tab, then password.');
     });
 
     demoCtrlV.addEventListener('click', function () {
       if (demoState.typing) return;
-      setBanner('blocked', 'Paste ignored — console accepts keystrokes only (Ctrl+V blocked).');
+      setBanner('blocked', 'Paste ignored. Console accepts keystrokes only.');
     });
 
     demoTypeBtn.addEventListener('click', startTyping);
     demoOverlayBtn.addEventListener('click', onOverlayClick);
 
     demoAbortBtn.addEventListener('click', function () {
-      if (demoState.typing) stopTyping('Typing aborted by Esc — focus protected.', 'blocked', false);
+      if (demoState.typing) stopTyping('Typing aborted with Esc.', 'blocked', false);
     });
 
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && demoState.typing) {
-        stopTyping('Typing aborted by Esc — focus protected.', 'blocked', false);
+        stopTyping('Typing aborted with Esc.', 'blocked', false);
       }
     });
   }
@@ -723,7 +723,7 @@
     }
 
     if (unmappableDistinct.length === 0) {
-      unmapOutput.appendChild(makeSpan('None — all characters can be typed on ' + target.name + '.', 'ch ch-ok'));
+      unmapOutput.appendChild(makeSpan('None. All characters can be typed on ' + target.name + '.', 'ch ch-ok'));
     } else {
       unmappableDistinct.forEach(function (ch, i) {
         if (i > 0) unmapOutput.appendChild(document.createTextNode(' '));
