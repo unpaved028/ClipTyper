@@ -1,7 +1,7 @@
-#define MyAppName "ClipTyper"
+﻿#define MyAppName "ClipTyper"
 ; Default for local builds; CI passes the tag version with /DMyAppVersion=...
 #ifndef MyAppVersion
-  #define MyAppVersion "1.8.0"
+  #define MyAppVersion "1.8.1"
 #endif
 #define MyAppPublisher "unpaved028"
 #define MyAppExeName "ClipTyper.exe"
@@ -37,6 +37,11 @@ CloseApplications=force
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+
+[Messages]
+; Finish page: mention the update check, the only network call ClipTyper makes
+english.FinishedLabel=Setup has finished installing [name] on your computer.%n%nClipTyper checks GitHub for a new version at most once a day. You can turn this off in Settings > General.
+german.FinishedLabel=[name] wurde auf Ihrem Computer installiert.%n%nClipTyper prüft höchstens einmal am Tag auf GitHub, ob es eine neue Version gibt. Das lässt sich in den Einstellungen unter „General“ abschalten.
 
 [Files]
 Source: "publish-winget\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion

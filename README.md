@@ -280,7 +280,7 @@ New-Item -Path ./publish-slim/portable.marker -ItemType File
 dotnet publish -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o ./publish-winget
 
 # Installer (Inno Setup)
-iscc /DMyAppVersion=1.8.0 setup.iss
+iscc /DMyAppVersion=1.8.1 setup.iss
 ```
 
 Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
@@ -288,6 +288,13 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 ---
 
 ## Changelog
+
+### v1.8.1
+**Improved**
+- The installer's last page mentions the automatic update check (at most once a day) and where to turn it off
+
+**Fixed**
+- With "Line breaks: Space" and key presses (VK Compatibility Mode), the space that replaces a line break is now typed as a key press, so consoles that only read key positions (iLO, iDRAC, KVM-over-IP) no longer drop it ([#4](https://github.com/unpaved028/ClipTyper/issues/4))
 
 ### v1.8.0
 **New**
