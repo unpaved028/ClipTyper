@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 env:
-  BUILD_VERSION: '1.8.0'
+  BUILD_VERSION: '1.8.1'
 
 permissions:
   contents: write
