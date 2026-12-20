@@ -1,4 +1,5 @@
-﻿#define MyAppName "ClipTyper"
+﻿#define ClipTyperMutex "Local\ClipTyper_SingleInstance_Mutex,ClipTyper_SingleInstance_Mutex"
+#define MyAppName "ClipTyper"
 ; Default for local builds; CI passes the tag version with /DMyAppVersion=...
 #ifndef MyAppVersion
   #define MyAppVersion "1.8.1"
@@ -31,7 +32,7 @@ PrivilegesRequired=lowest
 DisableWelcomePage=yes
 DisableDirPage=yes
 ; Mutex check to detect running ClipTyper process & close applications automatically
-AppMutex=Local\ClipTyper_SingleInstance_Mutex,ClipTyper_SingleInstance_Mutex
+AppMutex={#ClipTyperMutex}
 CloseApplications=force
 
 [Languages]
@@ -42,6 +43,10 @@ Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 ; Finish page: mention the update check, the only network call ClipTyper makes
 english.FinishedLabel=Setup has finished installing [name] on your computer.%n%nClipTyper checks GitHub for a new version at most once a day. You can turn this off in Settings > General.
 german.FinishedLabel=[name] wurde auf Ihrem Computer installiert.%n%nClipTyper prüft höchstens einmal am Tag auf GitHub, ob es eine neue Version gibt. Das lässt sich in den Einstellungen unter „General“ abschalten.
+
+[CustomMessages]
+english.CloseRunningApp=ClipTyper is running. Setup will close it to install the update.%n%nClick OK to continue.
+german.CloseRunningApp=ClipTyper läuft gerade. Das Setup beendet es, um das Update zu installieren.%n%nZum Fortfahren auf OK klicken.
 
 [Files]
 Source: "publish-winget\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -91,6 +96,17 @@ begin
   begin
     Exec('taskkill.exe', '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     Sleep(500);
+  end
+  // Interactive update: offer to close the running ClipTyper instead of the "close it manually" prompt
+  else if CheckForMutexes('{#ClipTyperMutex}') then
+  begin
+    if MsgBox(CustomMessage('CloseRunningApp'), mbConfirmation, MB_OKCANCEL) = IDOK then
+    begin
+      Exec('taskkill.exe', '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      Sleep(500);
+    end
+    else
+      Result := False;
   end;
 end;
 
