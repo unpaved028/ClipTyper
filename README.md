@@ -19,7 +19,7 @@ Or grab **[ClipTyper-Setup.exe](https://github.com/unpaved028/ClipTyper/releases
 > **Official downloads only from GitHub Releases or Winget.** Third-party mirrors (including Softonic) may ship outdated or wrapped builds.
 
 <p align="center">
-  <img src="media/cliptyper-demo.gif" alt="In a remote console Ctrl+V does nothing; after Ctrl+Alt+V, ClipTyper types the clipboard as key presses" width="920" />
+  <img src="media/cliptyper-demo.gif" alt="In a remote console Ctrl+V does nothing; after Ctrl+Alt+V, ClipTyper types the clipboard as key presses" width="800" />
 </p>
 
 <p align="center"><sub>Demo console that only accepts key presses, like iLO, iDRAC or noVNC: Ctrl+V does nothing, Ctrl+Alt+V types the clipboard.</sub></p>
@@ -280,7 +280,7 @@ New-Item -Path ./publish-slim/portable.marker -ItemType File
 dotnet publish -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o ./publish-winget
 
 # Installer (Inno Setup)
-iscc /DMyAppVersion=1.8.0 setup.iss
+iscc /DMyAppVersion=1.8.1 setup.iss
 ```
 
 Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
@@ -288,6 +288,14 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 ---
 
 ## Changelog
+
+### v1.8.1
+**Improved**
+- When you update with the installer while ClipTyper is running, it now offers to close it for you
+- The installer's last page mentions the automatic update check (at most once a day) and where to turn it off
+
+**Fixed**
+- With "Line breaks: Space" and key presses (VK Compatibility Mode), the space that replaces a line break is now typed as a key press, so consoles that only read key positions (iLO, iDRAC, KVM-over-IP) no longer drop it ([#4](https://github.com/unpaved028/ClipTyper/issues/4))
 
 ### v1.8.0
 **New**
