@@ -152,22 +152,28 @@ jobs:
               exit 1
           }
 
-      # Remembered so that the check below can restore it. A release that is already "latest" has
-      # been scanned and promoted: a re-run would replace its files and checksums, so stop here.
-      - name: Remember the current latest release
+      # A re-run would replace the files of an existing release with a new build (new checksums),
+      # although they may already have been scanned or promoted, so stop here. To repeat a failed
+      # release, delete it first. The latest release is remembered so the check below can restore it.
+      - name: Check for an existing release and remember the latest one
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
+          $existing = gh api "repos/${{ github.repository }}/releases" --paginate --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) {
+              Write-Error "Could not read the existing releases."
+              exit 1
+          }
+          if ($existing -contains $tag) {
+              Write-Error "There is already a release for $tag. Its files are not replaced. To build it again, delete the release first (keep the tag)."
+              exit 1
+          }
           $latest = gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name
           if ($LASTEXITCODE -ne 0 -or -not $latest) {
               Write-Error "Could not read the current latest release."
-              exit 1
-          }
-          if ($latest -eq $tag) {
-              Write-Error "$tag is already the latest release. Its published files are not replaced."
               exit 1
           }
           echo "PREVIOUS_LATEST=$latest" >> $env:GITHUB_ENV
