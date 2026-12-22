@@ -152,6 +152,30 @@ jobs:
               exit 1
           }
 
+      # Remembered so that the check below can restore it. A release that is already "latest" has
+      # been scanned and promoted: a re-run would replace its files and checksums, so stop here.
+      - name: Remember the current latest release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $latest = gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name
+          if ($LASTEXITCODE -ne 0 -or -not $latest) {
+              Write-Error "Could not read the current latest release."
+              exit 1
+          }
+          if ($latest -eq $tag) {
+              Write-Error "$tag is already the latest release. Its published files are not replaced."
+              exit 1
+          }
+          echo "PREVIOUS_LATEST=$latest" >> $env:GITHUB_ENV
+
+      # Staged release: a final version is published, but not as "latest". Installed copies, the
+      # download links and Scoop keep using the previous version until the files have been checked
+      # (VirusTotal, Microsoft Defender) and the release is promoted by hand:
+      #   gh release edit vX.Y.Z --latest
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -159,7 +183,7 @@ jobs:
           body_path: release_notes.md
           generate_release_notes: false
           prerelease: ${{ env.IS_PRERELEASE == 'true' }}
-          make_latest: ${{ env.IS_PRERELEASE == 'true' && 'false' || 'true' }}
+          make_latest: 'false'
           files: |
             ./publish-portable/ClipTyper-Portable.exe
             ./publish-portable/portable.marker
@@ -168,20 +192,31 @@ jobs:
             ./ClipTyper-Setup.exe
             ./SHA256SUMS.txt
 
-      # Safety net: a pre-release must never become "latest", otherwise every installed
-      # ClipTyper would offer it as an update. If it did, demote it and fail the run.
-      - name: Verify pre-release is not the latest release
-        if: startsWith(github.ref, 'refs/tags/v') && env.IS_PRERELEASE == 'true'
+      # Safety net: a new release must not become "latest" by itself, otherwise every installed
+      # ClipTyper would offer it as an update. If it did, restore the previous one and fail the run.
+      - name: Verify the new release is not the latest release
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $repo = "${{ github.repository }}"
           $tag = "${{ github.ref_name }}"
-          $release = gh api "repos/${{ github.repository }}/releases/tags/$tag" | ConvertFrom-Json
-          $latest = gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name
+          $expectPrerelease = "${{ env.IS_PRERELEASE }}" -eq "true"
+          $release = gh api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
+          $latest = gh api "repos/$repo/releases/latest" --jq .tag_name
           Write-Host "Release $tag prerelease=$($release.prerelease); latest release is $latest"
-          if (-not $release.prerelease -or $latest -eq $tag) {
-              gh release edit $tag --repo "${{ github.repository }}" --prerelease --latest=false
-              Write-Error "$tag was published as a full or latest release. It has been switched to a pre-release; check the release page."
+          if ($expectPrerelease -and -not $release.prerelease) {
+              gh release edit $tag --repo $repo --prerelease --latest=false
+              gh release edit $env:PREVIOUS_LATEST --repo $repo --latest
+              Write-Error "$tag was published as a full release. It has been switched to a pre-release; check the release page."
               exit 1
+          }
+          if ($latest -ne $env:PREVIOUS_LATEST) {
+              gh release edit $env:PREVIOUS_LATEST --repo $repo --latest
+              Write-Error "The latest release was '$latest' instead of $env:PREVIOUS_LATEST. $env:PREVIOUS_LATEST has been restored; check the release page."
+              exit 1
+          }
+          if (-not $expectPrerelease) {
+              "$tag is published but not offered as an update yet. After the VirusTotal and Defender check, promote it with: ``gh release edit $tag --repo $repo --latest``" >> $env:GITHUB_STEP_SUMMARY
           }
