@@ -2,6 +2,8 @@
 
 The landing page at **https://unpaved028.github.io/ClipTyper/** is a static page in [`docs/`](docs/). No build step: GitHub Pages serves `docs/` from `master` (Settings → Pages → Deploy from a branch → `master` / `/docs`). Every push to `master` that touches `docs/` goes live within a minute or two.
 
+Website changes are committed directly to `master`, without a pull request.
+
 The site follows the same zero-telemetry rule as the app: no analytics, no cookies, no external fonts or scripts.
 
 ## On every release
