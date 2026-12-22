@@ -291,6 +291,7 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ### v1.8.1
 **Improved**
+- When you update with the installer while ClipTyper is running, it now offers to close it for you
 - The installer's last page mentions the automatic update check (at most once a day) and where to turn it off
 
 **Fixed**
