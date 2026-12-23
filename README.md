@@ -99,8 +99,8 @@ Not sure? Use the **Installer**.
 Integrity:
 - Checksums: [`SHA256SUMS.txt`](https://github.com/unpaved028/ClipTyper/releases/latest) on every release
 - [Code signing policy](CODE_SIGNING.md): releases are not code-signed yet
-- **ClipTyper-Setup.exe (v1.8.0)** SHA-256: `d115c50fbdbea9e48f90871cf70c3650bb146c10521d086335d770b3b2ef48fc`
-- VirusTotal: [**0 of 68**](https://www.virustotal.com/gui/file/d115c50fbdbea9e48f90871cf70c3650bb146c10521d086335d770b3b2ef48fc) on the v1.8.0 installer (re-scanned 25 October 2026). A Microsoft Defender false positive was removed by Microsoft the same day; see [SECURITY.md](SECURITY.md#known-false-positive-microsoft-defender-flags-the-v180-installer).
+- **ClipTyper-Setup.exe (v1.8.1)** SHA-256: `61c0ed3398f49c985f6c0c6ec68720fbc02691f0075e90b6b9c4cec925a17dea`
+- VirusTotal: [**0 of 69**](https://www.virustotal.com/gui/file/61c0ed3398f49c985f6c0c6ec68720fbc02691f0075e90b6b9c4cec925a17dea) on the v1.8.1 installer (scanned 22 December 2026). Results for the other files are in [SECURITY.md](SECURITY.md).
 
 ---
 

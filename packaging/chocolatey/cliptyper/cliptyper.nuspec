@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>cliptyper</id>
-    <version>1.8.0</version>
+    <version>1.8.1</version>
     <title>ClipTyper</title>
     <authors>unpaved028</authors>
     <!-- Chocolatey community account name of the maintainer -->
@@ -16,7 +16,7 @@
     <bugTrackerUrl>https://github.com/unpaved028/ClipTyper/issues</bugTrackerUrl>
     <licenseUrl>https://github.com/unpaved028/ClipTyper/blob/master/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
-    <releaseNotes>https://github.com/unpaved028/ClipTyper/releases/tag/v1.8.0</releaseNotes>
+    <releaseNotes>https://github.com/unpaved028/ClipTyper/releases/tag/v1.8.1</releaseNotes>
     <tags>cliptyper clipboard keystrokes sendinput paste rdp ilo idrac kvm vmware proxmox hyper-v sysadmin foss</tags>
     <summary>Types clipboard text as keystrokes where paste is not available: VM consoles, iLO/iDRAC, KVM-over-IP and remote sessions.</summary>
     <description><![CDATA[

@@ -11,7 +11,7 @@ Key facts:
 - Credential Auto-Type: types user name and password from `user<Tab>password`, two lines or a custom delimiter, with optional clipboard clearing afterwards.
 - Adjustable delay between keys (5–100 ms; 40–60 ms recommended for HTML5 consoles), line break handling (Enter, Shift+Enter, Space, Ignore), Escape to abort, focus-loss protection.
 - Does not type into elevated (Administrator) windows from a non-elevated process, because Windows UIPI blocks it; ClipTyper warns instead.
-- Windows only. Built with C# on .NET 10. Current version: 1.8.0.
+- Windows only. Built with C# on .NET 10. Current version: 1.8.1.
 - Author and maintainer: unpaved028 on GitHub.
 
 ## Docs
