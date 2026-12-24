@@ -14,6 +14,9 @@ namespace ClipTyper
 
         public const int WM_HOTKEY = 0x0312;
 
+        /// <summary>Holding the hotkey down must not start a second typing run. Never stored in the settings.</summary>
+        private const uint MOD_NOREPEAT = 0x4000;
+
         [Flags]
         public enum Modifiers
         {
@@ -52,7 +55,7 @@ namespace ClipTyper
 
         private bool Register(Modifiers modifier, Keys key)
         {
-            _isRegistered = RegisterHotKey(_hWnd, _id, (uint)modifier, (uint)key);
+            _isRegistered = RegisterHotKey(_hWnd, _id, (uint)modifier | MOD_NOREPEAT, (uint)key);
             if (_isRegistered)
             {
                 CurrentModifier = modifier;

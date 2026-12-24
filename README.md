@@ -289,6 +289,19 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ## Changelog
 
+### v1.8.2
+**Security**
+- Typing never starts without a known target window, and the key between username and password is only sent while that window still has the focus
+- Esc also stops when it is only tapped briefly, and between username and password
+- Hidden text-direction characters and C1 control characters in the clipboard are no longer typed
+- The log no longer contains the length of typed text
+- The update check only opens release pages of this project
+- The installer calls Windows tools by their full path
+
+**Fixed**
+- Holding the hotkey no longer types the text again, and the held key no longer slips into the typed text
+- If Windows blocks the input, ClipTyper stops and says so instead of reporting success
+
 ### v1.8.1
 **Improved**
 - When you update with the installer while ClipTyper is running, it now offers to close it for you

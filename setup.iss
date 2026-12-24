@@ -2,7 +2,7 @@
 #define MyAppName "ClipTyper"
 ; Default for local builds; CI passes the tag version with /DMyAppVersion=...
 #ifndef MyAppVersion
-  #define MyAppVersion "1.8.1"
+  #define MyAppVersion "1.8.2"
 #endif
 #define MyAppPublisher "unpaved028"
 #define MyAppExeName "ClipTyper.exe"
@@ -94,7 +94,7 @@ begin
   // Force terminate running ClipTyper process before AppMutex check in silent mode (e.g. Winget)
   if WizardSilent then
   begin
-    Exec('taskkill.exe', '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     Sleep(500);
   end
   // Interactive update: offer to close the running ClipTyper instead of the "close it manually" prompt
@@ -102,7 +102,7 @@ begin
   begin
     if MsgBox(CustomMessage('CloseRunningApp'), mbConfirmation, MB_OKCANCEL) = IDOK then
     begin
-      Exec('taskkill.exe', '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
       Sleep(500);
     end
     else
@@ -118,7 +118,7 @@ begin
   // Silent uninstall (Winget / Chocolatey) cannot answer the "ClipTyper is running" prompt: close it first
   if UninstallSilent then
   begin
-    Exec('taskkill.exe', '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     Sleep(500);
   end;
 end;
@@ -128,6 +128,6 @@ var
   ResultCode: Integer;
 begin
   // Force terminate any remaining ClipTyper process before installation to avoid locked file errors
-  Exec('taskkill.exe', '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := '';
 end;

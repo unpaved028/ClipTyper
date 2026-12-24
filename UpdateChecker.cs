@@ -60,9 +60,8 @@ namespace ClipTyper
                     return null;
 
                 // Get the HTML URL for the release page
-                var htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlProp)
-                    ? urlProp.GetString() ?? ReleasesPageUrl
-                    : ReleasesPageUrl;
+                var htmlUrl = TrustedReleaseUrl(
+                    doc.RootElement.TryGetProperty("html_url", out var urlProp) ? urlProp.GetString() : null);
 
                 // Get the release notes (body field)
                 var bodyNotes = doc.RootElement.TryGetProperty("body", out var bodyProp)
@@ -80,6 +79,22 @@ namespace ClipTyper
             {
                 return null; // Network failure or parse error
             }
+        }
+
+        /// <summary>
+        /// The address is opened through the Windows shell, which also starts programs and other
+        /// protocols, so only pages of this repository are accepted.
+        /// </summary>
+        internal static string TrustedReleaseUrl(string? url)
+        {
+            return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps
+                && uri.IsDefaultPort
+                && uri.UserInfo.Length == 0
+                && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+                && uri.AbsolutePath.StartsWith("/unpaved028/ClipTyper/releases/", StringComparison.OrdinalIgnoreCase)
+                    ? uri.AbsoluteUri
+                    : ReleasesPageUrl;
         }
 
         /// <summary>

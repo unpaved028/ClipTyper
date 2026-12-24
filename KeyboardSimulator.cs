@@ -10,7 +10,8 @@ namespace ClipTyper
     {
         Completed,
         FocusLost,
-        AbortedByEscape
+        AbortedByEscape,
+        InputBlocked
     }
 
     public static class KeyboardSimulator
@@ -82,6 +83,7 @@ namespace ClipTyper
         private const ushort SC_SPACE    = 0x39;
 
         private const uint MAPVK_VK_TO_VSC = 0;
+        private const int KeyReleaseTimeoutMs = 1500;
 
         /// <summary>
         /// One SendInput call plus the pause that follows it.
@@ -99,7 +101,11 @@ namespace ClipTyper
             foreach (char c in input)
             {
                 // Filter out BOM, zero-width spaces, null bytes, soft hyphens, directional marks
-                if (c == '\uFEFF' || c == '\u200B' || c == '\0' || c == '\u00AD' || c == '\u200E' || c == '\u200F')
+                if (c == '\uFEFF' || c == '\u200B' || c == '\u2060' || c == '\0' || c == '\u00AD' || c == '\u200E' || c == '\u200F')
+                    continue;
+
+                // Bidirectional embeddings, overrides and isolates make text look different from what is typed
+                if ((c >= '\u202A' && c <= '\u202E') || (c >= '\u2066' && c <= '\u2069'))
                     continue;
 
                 sb.Append(c);
@@ -122,9 +128,48 @@ namespace ClipTyper
                     inputs[0] = new INPUT { type = INPUT_KEYBOARD };
                     inputs[0].U.ki.wVk = vk;
                     inputs[0].U.ki.dwFlags = KEYEVENTF_KEYUP;
-                    _ = SendInput(1, inputs, INPUT.Size);
+                    _ = Send(inputs);
                 }
             }
+        }
+
+        /// <summary>
+        /// True when Escape is down or was pressed since the last call. The second part matters:
+        /// a short tap between two characters would otherwise be missed.
+        /// </summary>
+        public static bool IsAbortKeyPressed() => (GetAsyncKeyState(VK_ESCAPE) & 0x8001) != 0;
+
+        /// <summary>
+        /// Waits until the keys of the hotkey are physically released. While they are held, Windows
+        /// repeats the last one, and those repeats would end up between the typed characters.
+        /// </summary>
+        private static void WaitForKeysReleased(int timeoutMs, Func<bool>? isCancelRequested)
+        {
+            long deadline = Environment.TickCount64 + timeoutMs;
+            while (Environment.TickCount64 < deadline && isCancelRequested?.Invoke() != true && IsAnyKeyDown())
+            {
+                Thread.Sleep(10);
+            }
+        }
+
+        private static bool IsAnyKeyDown()
+        {
+            // 0x01-0x07 are mouse buttons (the overlay is clicked). Escape is left to the abort check.
+            for (int vk = 0x08; vk < 0xFF; vk++)
+            {
+                if (vk != VK_ESCAPE && (GetAsyncKeyState(vk) & 0x8000) != 0) return true;
+            }
+            return false;
+        }
+
+        // Set when Windows did not accept an event. Only one typing run is active at a time.
+        private static volatile bool _inputBlocked;
+
+        private static bool Send(INPUT[] inputs)
+        {
+            bool ok = SendInput((uint)inputs.Length, inputs, INPUT.Size) == inputs.Length;
+            if (!ok) _inputBlocked = true;
+            return ok;
         }
 
         /// <summary>
@@ -162,6 +207,11 @@ namespace ClipTyper
                 text = SanitizeText(text);
             }
 
+            // Without a known target window there is nothing the focus check could compare against
+            if (targetHWnd == IntPtr.Zero) return TypeResult.FocusLost;
+
+            _inputBlocked = false;
+            WaitForKeysReleased(KeyReleaseTimeoutMs, isCancelRequested);
             ReleaseModifiers();
             Thread.Sleep(50); // Let OS process key releases
 
@@ -181,14 +231,14 @@ namespace ClipTyper
                 for (int i = 0; i < totalChars; i++)
                 {
                     // 1. Emergency Abort via Escape
-                    if ((GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0 || isCancelRequested?.Invoke() == true)
+                    if (IsAbortKeyPressed() || isCancelRequested?.Invoke() == true)
                     {
                         ReleaseModifiers();
                         return TypeResult.AbortedByEscape;
                     }
 
                     // 2. Focus-Loss Protection
-                    if (targetHWnd != IntPtr.Zero && NativeMethods.GetForegroundWindow() != targetHWnd)
+                    if (NativeMethods.GetForegroundWindow() != targetHWnd)
                     {
                         ReleaseModifiers();
                         return TypeResult.FocusLost;
@@ -215,12 +265,19 @@ namespace ClipTyper
                     // send both halves together so no delay or abort check can split them (TD-45)
                     if (char.IsHighSurrogate(c) && i + 1 < totalChars && char.IsLowSurrogate(text[i + 1]))
                     {
-                        _ = SendInput(4, BuildUnicodePairInputs(c, text[i + 1]), INPUT.Size);
+                        _ = Send(BuildUnicodePairInputs(c, text[i + 1]));
                         i++;
                     }
                     else
                     {
                         SendPlannedKey(PlanKey(c, newlineMode, vkLayout), vkLayout);
+                    }
+
+                    // 3. Windows refused the event: stop instead of reporting incomplete text as typed
+                    if (_inputBlocked)
+                    {
+                        ReleaseModifiers();
+                        return TypeResult.InputBlocked;
                     }
 
                     onProgress?.Invoke(i + 1, totalChars);
@@ -301,11 +358,11 @@ namespace ClipTyper
         }
 
         /// <summary>
-        /// C0 control characters and DEL, except Tab and line breaks, are never typed.
+        /// C0 and C1 control characters and DEL, except Tab and line breaks, are never typed.
         /// </summary>
         internal static bool IsSkippedControlChar(char c)
         {
-            return (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == '\u007F';
+            return (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || (c >= '\u007F' && c <= '\u009F');
         }
 
         /// <summary>
@@ -340,7 +397,7 @@ namespace ClipTyper
         {
             foreach (var step in BuildMappedKeySteps(mapping, altGrWithLeftCtrl))
             {
-                _ = SendInput((uint)step.Inputs.Length, step.Inputs, INPUT.Size);
+                _ = Send(step.Inputs);
                 Thread.Sleep(step.SleepAfterMs);
             }
         }
@@ -403,14 +460,14 @@ namespace ClipTyper
         private static void SendModifierDown(ushort vk)
         {
             INPUT[] input = { Key(vk, ScanCodeOf(vk), false, keyUp: false) };
-            _ = SendInput(1, input, INPUT.Size);
+            _ = Send(input);
             Thread.Sleep(2);
         }
 
         private static void SendModifierUp(ushort vk)
         {
             INPUT[] input = { Key(vk, ScanCodeOf(vk), false, keyUp: true) };
-            _ = SendInput(1, input, INPUT.Size);
+            _ = Send(input);
             Thread.Sleep(2);
         }
 
@@ -441,9 +498,9 @@ namespace ClipTyper
                 up[0].U.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
             }
 
-            _ = SendInput(1, down, INPUT.Size);
+            _ = Send(down);
             Thread.Sleep(5);
-            _ = SendInput(1, up, INPUT.Size);
+            _ = Send(up);
         }
     }
 

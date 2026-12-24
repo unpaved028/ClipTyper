@@ -207,6 +207,9 @@ namespace ClipTyper
                     }
                 }
 
+                // Forget an Escape pressed before this run (e.g. to close a menu)
+                _ = _keyboardSender.IsAbortKeyPressed();
+
                 Logger.LogInfo(DescribeTypingRun(settings, credResult != null, NativeMethods.TryGetProcessName(targetHWnd)));
 
                 if (credResult != null)
@@ -330,7 +333,7 @@ namespace ClipTyper
                 TypingCompleted?.Invoke(result == TypeResult.Completed);
             });
 
-            HandleTypingResult(result, textToType.Length, settings);
+            HandleTypingResult(result, settings);
         }
 
         private void PerformCredentialAutoType(
@@ -374,21 +377,32 @@ namespace ClipTyper
                     ProgressChanged?.Invoke(false, 0, 0);
                     TypingCompleted?.Invoke(false);
                 });
-                HandleTypingResult(r1, stage1Text.Length, settings);
+                HandleTypingResult(r1, settings);
                 return;
             }
 
-            // ── Transition: Send Tab or Enter ──
-            _keyboardSender.SendVirtualKey(cred.TransitionVk, cred.TransitionNeedsShift);
-
-            // ── Stage Delay ──
-            if (settings.CredentialStageDelayMs > 0)
+            // ── Transition: Send Tab or Enter, only while the target still has the focus ──
+            // (remembered: if the focus comes back without the Tab, the password would land in the username field)
+            bool transitionSent = NativeMethods.GetForegroundWindow() == targetHWnd;
+            if (transitionSent)
             {
-                Thread.Sleep(settings.CredentialStageDelayMs);
+                _keyboardSender.SendVirtualKey(cred.TransitionVk, cred.TransitionNeedsShift);
+
+                // ── Stage Delay: Esc and Stop Typing work here too, before the password ──
+                if (!WaitForStageDelay(settings.CredentialStageDelayMs))
+                {
+                    PostToUISync(() =>
+                    {
+                        ProgressChanged?.Invoke(false, 0, 0);
+                        TypingCompleted?.Invoke(false);
+                    });
+                    HandleTypingResult(TypeResult.AbortedByEscape, settings);
+                    return;
+                }
             }
 
             // ── Stage 2 Safety Check: Focus verification ──
-            if (targetHWnd != IntPtr.Zero && NativeMethods.GetForegroundWindow() != targetHWnd)
+            if (!transitionSent || NativeMethods.GetForegroundWindow() != targetHWnd)
             {
                 Logger.LogWarning("Credential Auto-Type aborted before Stage 2: target window lost focus.");
                 PostToUI(() =>
@@ -428,7 +442,7 @@ namespace ClipTyper
                 TypingCompleted?.Invoke(r2 == TypeResult.Completed);
             });
 
-            HandleTypingResult(r2, totalChars, settings, logCharacterCount: false);
+            HandleTypingResult(r2, settings);
 
             // ── Optional Auto-Clear of Clipboard ──
             if (r2 == TypeResult.Completed && settings.CredentialAutoClearClipboard)
@@ -437,7 +451,20 @@ namespace ClipTyper
             }
         }
 
-        private void HandleTypingResult(TypeResult result, int charCount, AppSettings settings, bool logCharacterCount = true)
+        /// <summary>Waits between username and password. Returns false when the user aborts.</summary>
+        private bool WaitForStageDelay(int delayMs)
+        {
+            long end = Environment.TickCount64 + delayMs;
+            while (true)
+            {
+                if (_cts?.IsCancellationRequested == true || _keyboardSender.IsAbortKeyPressed()) return false;
+                long remaining = end - Environment.TickCount64;
+                if (remaining <= 0) return true;
+                Thread.Sleep((int)Math.Min(remaining, 20));
+            }
+        }
+
+        private void HandleTypingResult(TypeResult result, AppSettings settings)
         {
             if (result == TypeResult.Completed)
             {
@@ -446,14 +473,8 @@ namespace ClipTyper
                     try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
                 }
 
-                if (logCharacterCount)
-                {
-                    Logger.LogInfo($"Successfully typed {charCount} characters.");
-                }
-                else
-                {
-                    Logger.LogInfo("Credential auto-type finished.");
-                }
+                // No character count: the text is often a password, also outside the credential mode
+                Logger.LogInfo("Typing finished.");
             }
             else if (result == TypeResult.FocusLost)
             {
@@ -462,6 +483,16 @@ namespace ClipTyper
                 {
                     _userPrompt.ShowWarning(
                         "Typing stopped because the active window changed. Click into the target window and try again.",
+                        "ClipTyper - Typing cancelled");
+                });
+            }
+            else if (result == TypeResult.InputBlocked)
+            {
+                Logger.LogWarning("Typing stopped: Windows did not accept the simulated input.");
+                PostToUISync(() =>
+                {
+                    _userPrompt.ShowWarning(
+                        "Typing stopped because Windows blocked the input. The text in the target window is incomplete.",
                         "ClipTyper - Typing cancelled");
                 });
             }

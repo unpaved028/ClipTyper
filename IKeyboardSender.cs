@@ -21,6 +21,9 @@ namespace ClipTyper
             Func<bool>? isCancelRequested = null);
 
         void SendVirtualKey(ushort vk, bool shift = false);
+
+        /// <summary>True when Escape is down or was pressed since the last call.</summary>
+        bool IsAbortKeyPressed() => false;
     }
 
     /// <summary>
@@ -57,5 +60,7 @@ namespace ClipTyper
         {
             KeyboardSimulator.SendVirtualKey(vk, shift);
         }
+
+        public bool IsAbortKeyPressed() => KeyboardSimulator.IsAbortKeyPressed();
     }
 }
