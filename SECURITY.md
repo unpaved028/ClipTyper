@@ -9,7 +9,8 @@ ClipTyper is designed from the ground up for use by IT professionals, system adm
 * **Zero Telemetry:** ClipTyper collects, logs, and transmits **zero telemetry or analytics**.
 * **Zero Cloud Services:** ClipTyper has no backend servers and relies on no cloud infrastructure.
 * **Network Activity:** The **only** network interaction is an optional, throttled check against the public GitHub Releases API (`https://api.github.com/repos/unpaved028/ClipTyper/releases/latest`) to inform users of new releases. This can be disabled in Settings at any time.
-* **No Credential Persistence:** Clipboard contents and auto-typed credentials are processed entirely in volatile memory and are **never** written to disk or configuration files. The log does not contain the text or its length.
+* **No Credential Persistence:** Clipboard contents and auto-typed credentials are processed entirely in volatile memory and are **never** written to disk or configuration files.
+* **Diagnostic Log:** A local file that you can turn off in Settings. For each run it notes the start and end in whole seconds, the typing settings and the name of the target program, never the text or its length. From the times, the length can only be estimated roughly.
 
 ---
 
@@ -31,13 +32,13 @@ ClipTyper is designed from the ground up for use by IT professionals, system adm
 ## 🛑 Windows Security & Isolation Boundaries
 
 ### User Interface Privilege Isolation (UIPI)
-Windows prevents lower-integrity applications from sending input messages to higher-integrity windows. When ClipTyper detects that the active target window is elevated while ClipTyper is running as a standard user, it types nothing and shows a notification from the tray icon.
+Windows prevents lower-integrity applications from sending input messages to higher-integrity windows. When ClipTyper detects that the active target window is elevated while ClipTyper is running as a standard user, it types nothing and shows a notification from the tray icon. ClipTyper only gets these rights if you start it as administrator yourself.
 
 ### Credential Auto-Type Safety
 When using two-stage credential typing:
 1. ClipTyper performs an active focus verification check between Stage 1 (Username) and Stage 2 (Password) to ensure focus was not stolen. The Tab or Enter in between is only sent while the target window has the focus, and the password is not typed if Windows blocks that key.
 2. Trailing line terminators are trimmed from the password stage to prevent unintended form submission.
-3. An optional post-type clipboard auto-clear can wipe the clipboard after credential typing. It is off by default. When enabled, ClipTyper waits the configured delay before clearing (default 5 seconds, allowed range 1–60 seconds). The clipboard is only cleared if it still holds the typed text. Windows clipboard history (`Win+V`) and cloud clipboard sync are not cleared; turn them off if you copy credentials.
+3. An optional post-type clipboard auto-clear can wipe the clipboard after credential typing. It is off by default. When enabled, ClipTyper waits the configured delay before clearing (default 5 seconds, allowed range 1–60 seconds). The clipboard is only cleared if it still holds the typed text. While another program is using the clipboard, ClipTyper keeps trying for up to 30 seconds, then it shows a warning. Windows clipboard history (`Win+V`) and cloud clipboard sync are not cleared; turn them off if you copy credentials.
 
 ---
 

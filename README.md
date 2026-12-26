@@ -230,6 +230,8 @@ Fullscreen remote sessions often grab every key combination. Turn on the **overl
 
 Not when ClipTyper runs as a normal user. Windows blocks input from normal programs into elevated windows (UIPI), and ClipTyper shows a warning instead of typing nothing silently. See [SECURITY.md](SECURITY.md#user-interface-privilege-isolation-uipi).
 
+If you need it, right-click ClipTyper and choose **Run as administrator**. If ClipTyper is already running, it offers to restart with these rights. When Windows asks for the password of another account, ClipTyper runs with the settings of that account.
+
 ### Does ClipTyper need admin rights or send my clipboard anywhere?
 
 No. It installs per user, runs without admin rights, and reads the clipboard only when you trigger typing. Nothing is written to disk or sent over the network. The only network call is the optional update check against GitHub Releases. Details: [Trust & privacy](#trust--privacy).
@@ -310,7 +312,7 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and [
 **Changed**
 - The plain `ClipTyper.exe` from the release page asks once before it adds itself to the Start menu and starts with Windows. The installer and the portable versions work as before
 - A tab in the text is now typed with the Tab key, like Enter, so forms move on to the next field
-- If ClipTyper is already running, starting it again opens its settings
+- If ClipTyper is already running, starting it again opens its settings. Started as administrator, it offers to take the place of the running one, so that it can type into administrator windows
 
 **Improved**
 - Shortcuts in Settings: readable key names, the Windows key can be used, and a warning if Microsoft Office or Edge use the shortcut or if it blocks an AltGr character
@@ -320,7 +322,9 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and [
 
 **Security**
 - Typing never starts without a known target window. The key between username and password is only sent while that window has the focus, and the password is not typed if Windows blocks that key
-- Esc also stops when it is only tapped briefly, and between username and password
+- The text always goes into the window that is in front when you press the hotkey or click the overlay button, also right after switching windows, and never into ClipTyper's own windows
+- After credentials, the clipboard is cleared even if another program is using it at that moment. If that does not work, ClipTyper tells you
+- Esc also stops right at the start, when it is only tapped briefly, and between username and password
 - Hidden text-direction characters and C1 control characters in the clipboard are no longer typed
 - If Windows loads a similar keyboard layout instead of the chosen one (US instead of US-International), ClipTyper says so and does not type
 - The log no longer contains the length of typed text, and stays empty from the start when it is turned off
@@ -329,14 +333,21 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and [
 - Releases have a signed proof of origin: `gh attestation verify`
 
 **Fixed**
+- ClipTyper no longer crashes, or reports an empty clipboard, when another program is using the clipboard
+- Settings no longer get lost when the settings file is in use or damaged at startup. ClipTyper tells you and keeps the old file
+- Ctrl, Alt, Shift or the Windows key no longer change the text when you press them while ClipTyper types. It waits until you release the key
 - Holding the hotkey no longer types the text again, and the held key no longer slips into the typed text
 - If Windows blocks the input, ClipTyper stops and says so instead of reporting success
 - No key stays pressed when ClipTyper is closed while it types
 - ClipTyper keeps running when a sign-out or shutdown is cancelled
 - Protected programs such as antivirus windows are no longer mistaken for administrator windows
 - The overlay button types into the window you used before, also after you have closed Settings or About
-- In Settings, the shortcut field no longer swallows the keys meant for other fields and accepts the shortcut that is in use
-- The installer closes a running ClipTyper properly, and does not install on 32-bit Windows, where ClipTyper cannot run
+- A double-click on the overlay button no longer stops typing. The button also slides out at the edge between two monitors with different scaling, slides back after its menu is closed, and stays visible in a corner
+- In Settings, the shortcut field no longer swallows the keys meant for other fields and accepts the shortcut that is in use. The two shortcuts can be swapped in one step
+- The size of the overlay button is only a preview until you save, and what you change in the tray menu while Settings is open is kept
+- Unusual line breaks (vertical tab, form feed, NEL) are typed as line breaks instead of joining two words
+- The update check works behind a proxy that asks for your Windows sign-in
+- The installer closes a running ClipTyper properly, leaves the automatic start off if you have turned it off, and does not install on 32-bit Windows, where ClipTyper cannot run
 
 ### v1.8.1
 **Improved**
