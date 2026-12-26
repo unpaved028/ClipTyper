@@ -146,32 +146,47 @@ jobs:
           if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "Setup switched the automatic start on again" }
           Write-Host "OK: Setup itself leaves the automatic start off, too"
 
-      # ClipTyper is running, and somebody starts it again as administrator to type into an administrator
-      # window. Everything runs as administrator here, so the first one has to give up these rights.
+      # ClipTyper runs for a normal user, and an administrator starts it again in the same Windows session
+      # to type into an administrator window. The runner is an administrator, so the user is created here.
       - name: Start as administrator smoke test
         shell: pwsh
         run: |
-          $app = Join-Path $env:LOCALAPPDATA 'Programs\ClipTyper\ClipTyper.exe'
           Add-Type -Namespace Smoke -Name User32 -MemberDefinition @'
           [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string className, string title);
           [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
           '@
 
-          runas /machine:amd64 /trustlevel:0x20000 $app
-          Start-Sleep -Seconds 8
-          $first = Get-Process ClipTyper
+          # A portable copy that both can use: it keeps its settings and log in this folder
+          $dir = Join-Path $env:PUBLIC 'ClipTyper'
+          New-Item $dir -ItemType Directory | Out-Null
+          icacls $dir /grant 'Users:(OI)(CI)M' | Out-Null
+          Copy-Item .\publish-winget\ClipTyper.exe $dir
+          New-Item (Join-Path $dir 'portable.marker') -ItemType File | Out-Null
+          $app = Join-Path $dir 'ClipTyper.exe'
+
+          $password = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+          net user smoke $password /add | Out-Null
+          $user = [pscredential]::new('smoke', (ConvertTo-SecureString $password -AsPlainText -Force))
+          $temp = $env:TEMP
+          $env:TEMP = $env:TMP = $dir # the folder of the runner is not open to other users
+          Start-Process $app -Credential $user -LoadUserProfile -WorkingDirectory $dir
+          $env:TEMP = $env:TMP = $temp
+          Start-Sleep -Seconds 10
+          $first = Get-Process ClipTyper -IncludeUserName
+          Write-Host "Running: $($first.Id) of $($first.UserName)"
+
           Start-Process $app
           Start-Sleep -Seconds 5
           $question = [Smoke.User32]::FindWindowW('#32770', 'ClipTyper')
           if ($question -eq [IntPtr]::Zero) { throw "ClipTyper did not ask whether to restart as administrator" }
-
           $TDM_CLICK_BUTTON = 0x466
           [void][Smoke.User32]::SendMessageW($question, $TDM_CLICK_BUTTON, 100, 0) # the first button: Restart
-          if (-not $first.WaitForExit(10000)) { throw "The running ClipTyper did not end" }
-          Start-Sleep -Seconds 5
-          $second = @(Get-Process ClipTyper)
-          if ($second.Count -ne 1 -or $second[0].Id -eq $first.Id) { throw "ClipTyper does not run once after the restart" }
-          Get-Content (Join-Path $env:APPDATA 'ClipTyper\clip-typer.log') -Tail 4
+          Start-Sleep -Seconds 8
+
+          $second = @(Get-Process ClipTyper -IncludeUserName)
+          $second | ForEach-Object { Write-Host "Running: $($_.Id) of $($_.UserName)" }
+          Get-Content (Join-Path $dir 'clip-typer.log')
+          if ($second.Count -ne 1 -or $second[0].Id -eq $first.Id) { throw "The new ClipTyper did not take the place of the running one" }
           Stop-Process -Name ClipTyper -Force
           Write-Host "OK: started as administrator, ClipTyper took the place of the running one"
 
