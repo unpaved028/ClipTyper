@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
 using ClipTyper;
 using Xunit;
 
@@ -57,6 +59,32 @@ namespace ClipTyper.Tests
         }
 
         [Theory]
+        [InlineData("Right", 1860, 1000)]    // dropped over the taskbar in the corner
+        [InlineData("Right", 1860, -90)]
+        [InlineData("Left", -100, 1000)]
+        [InlineData("Top", -100, -90)]
+        [InlineData("Bottom", 1860, 1000)]
+        public void InACorner_TheOverlaySticksOutAtOneEdgeOnly(string edgeName, int x, int y)
+        {
+            var edge = Enum.Parse<ScreenEdge>(edgeName);
+            var dropped = new Rectangle(new Point(x, y), Size);
+            var parked = new Rectangle(OverlayPlacement.Parked(dropped, edge, LeftMonitor), Size);
+            var pulledOut = new Rectangle(OverlayPlacement.PulledOut(parked, edge, LeftMonitor), Size);
+
+            Assert.True(OverlayPlacement.IsReachable(parked, LeftMonitor));
+            Assert.True(LeftMonitor.Contains(pulledOut));
+            Assert.Equal(parked.Location, OverlayPlacement.Parked(pulledOut, edge, LeftMonitor));
+        }
+
+        [Fact]
+        public void AreaSmallerThanTheOverlay_StartsAtItsBeginning()
+        {
+            var area = new Rectangle(100, 50, 90, 90);
+            Assert.Equal(50, OverlayPlacement.Parked(new Rectangle(new Point(120, 60), Size), ScreenEdge.Right, area).Y);
+            Assert.Equal(100, OverlayPlacement.Parked(new Rectangle(new Point(120, 60), Size), ScreenEdge.Bottom, area).X);
+        }
+
+        [Theory]
         [InlineData(1882, 400, true)]        // parked at the right edge of the left monitor
         [InlineData(1895, 400, false)]       // a strip that is too narrow to grab
         [InlineData(4000, 400, false)]       // on the other monitor
@@ -91,7 +119,7 @@ namespace ClipTyper.Tests
         [InlineData("GONE", 5, -1, false)]
         [InlineData("", 1, 1, true)]         // settings from before v1.8.2
         [InlineData("", 5, -1, false)]
-        [InlineData("", -1, -1, false)]
+        [InlineData("", -1, -1, true)]       // nothing stored yet: the primary monitor, and its place is kept
         public void FindMonitor_ByIdFirst_ThenByNumber(string storedId, int storedIndex, int expectedIndex, bool expectedStored)
         {
             int index = OverlayPlacement.FindMonitor(new[] { "A", "B" }, storedId, storedIndex, out bool isStored);
@@ -113,7 +141,9 @@ namespace ClipTyper.Tests
 
         private static readonly Rectangle Area = Screen.PrimaryScreen!.WorkingArea;
 
-        private static void WithOverlay(Action<AppSettings> prepare, Action<OverlayForm, AppSettings> check)
+        private static void WithOverlay(
+            Action<AppSettings> prepare, Action<OverlayForm, AppSettings> check, Action<IntPtr>? onClick = null, Func<bool>? isTyping = null,
+            Action? onStop = null)
         {
             var before = SettingsManager.Current.Clone();
             string tempDir = Path.Combine(Path.GetTempPath(), "ClipTyper_Test_" + Guid.NewGuid().ToString("N"));
@@ -131,7 +161,7 @@ namespace ClipTyper.Tests
                 prepare(settings);
                 StaThread.Run(() =>
                 {
-                    using var overlay = new OverlayForm(() => { });
+                    using var overlay = new OverlayForm(onClick ?? (_ => { }), onStop, isTyping);
                     overlay.Show();
                     check(overlay, settings);
                 });
@@ -216,6 +246,114 @@ namespace ClipTyper.Tests
                 overlay.ApplyScale(50);
                 Assert.InRange(overlay.Left + overlay.Width / 2, center.X - 1, center.X + 1);
                 Assert.InRange(overlay.Top + overlay.Height / 2, center.Y - 1, center.Y + 1);
+            });
+        }
+
+        [Fact]
+        public void Overlay_FirstStart_UsesThePrimaryMonitor()
+        {
+            WithOverlay(s => (s.OverlayMonitorIndex, s.OverlayMonitorId) = (new AppSettings().OverlayMonitorIndex, ""), (overlay, settings) =>
+            {
+                Assert.True(OverlayPlacement.IsReachable(overlay.Bounds, Area));
+                Assert.Equal(Monitors.GetId(Screen.PrimaryScreen!), settings.OverlayMonitorId);
+                Assert.Equal(overlay.Location, new Point(settings.OverlayX, settings.OverlayY));
+            });
+        }
+
+        [Fact]
+        public void Overlay_ScalePreview_StoresNothing()
+        {
+            WithOverlay(_ => { }, (overlay, settings) =>
+            {
+                var stored = (settings.OverlayX, settings.OverlayY, settings.OverlayScalePercent);
+                int size = overlay.Width;
+
+                overlay.ApplyScale(200, save: false);
+                Assert.True(overlay.Width > size);
+                Assert.Equal(stored, (settings.OverlayX, settings.OverlayY, settings.OverlayScalePercent));
+
+                overlay.ApplyScale(settings.OverlayScalePercent, save: false);
+                Assert.Equal(size, overlay.Width);
+                Assert.InRange(overlay.Top, stored.OverlayY - 1, stored.OverlayY + 1);
+            });
+        }
+
+        // ── Messages as Windows sends them ──────────────────────────
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessageW(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
+
+        private const uint WM_LBUTTONDOWN = 0x0201;
+        private const uint WM_LBUTTONUP = 0x0202;
+        private const uint WM_LBUTTONDBLCLK = 0x0203;
+        private const uint WM_DPICHANGED = 0x02E0;
+
+        [Fact]
+        public void Overlay_DoubleClick_StartsTypingOnce_AndDoesNotStopIt()
+        {
+            int started = 0, stopped = 0;
+            WithOverlay(_ => { }, (overlay, _) =>
+            {
+                IntPtr icon = overlay.Controls[0].Handle;
+                void Press(uint message)
+                {
+                    SendMessageW(icon, message, 1, 0);
+                    SendMessageW(icon, WM_LBUTTONUP, 0, 0);
+                }
+
+                Press(WM_LBUTTONDOWN);
+                Press(WM_LBUTTONDBLCLK); // the second click of a double-click arrives as this message
+                Assert.Equal((1, 0), (started, stopped));
+
+                Press(WM_LBUTTONDOWN);   // a click of its own stops
+                Assert.Equal((1, 1), (started, stopped));
+            }, onClick: _ => started++, isTyping: () => started > stopped, onStop: () => stopped++);
+        }
+
+        [Fact]
+        public void Overlay_NewScalingWhileSlidingOverAnInnerEdge_DoesNotParkItAgain()
+        {
+            WithOverlay(_ => { }, (overlay, _) =>
+            {
+                overlay.Left -= overlay.Width / 2; // on its way out
+                Rectangle sliding = overlay.Bounds;
+                IntPtr suggestion = Marshal.AllocHGlobal(4 * sizeof(int));
+                try
+                {
+                    Marshal.Copy(new[] { sliding.Left, sliding.Top, sliding.Right, sliding.Bottom }, 0, suggestion, 4);
+                    const int dpi = 144; // most of the overlay is now on a monitor with 150 %
+                    SendMessageW(overlay.Handle, WM_DPICHANGED, dpi | dpi << 16, suggestion);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(suggestion);
+                }
+
+                Assert.Equal(sliding, overlay.Bounds);
+            });
+        }
+
+        [Fact]
+        public void Overlay_SlidesBackAfterItsMenuWasClosed()
+        {
+            WithOverlay(_ => { }, (overlay, _) =>
+            {
+                Point parked = overlay.Location;
+                var menu = (ContextMenuStrip)typeof(OverlayForm)
+                    .GetField("_overlayMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(overlay)!;
+                overlay.Location = OverlayPlacement.PulledOut(overlay.Bounds, ScreenEdge.Right, Area); // the mouse was over it
+
+                menu.Show(overlay, 0, 0);
+                Application.DoEvents();
+                menu.Close();
+
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                while (overlay.Location != parked && watch.ElapsedMilliseconds < 5000)
+                {
+                    Application.DoEvents();
+                    Thread.Sleep(5);
+                }
+                Assert.Equal(parked, overlay.Location);
             });
         }
     }

@@ -493,9 +493,9 @@ namespace ClipTyper
             if (_overlay != null) return;
 
             _overlay = new OverlayForm(
-                triggerClipType: () =>
+                triggerClipType: targetWindow =>
                 {
-                    _ = _typingService.TriggerClipTypeAsync();
+                    _ = _typingService.TriggerClipTypeAsync(targetWindow);
                 },
                 onStopTyping: () =>
                 {

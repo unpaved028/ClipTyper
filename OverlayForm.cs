@@ -2,8 +2,6 @@ using System;
 using System.Drawing;
 using System.Linq;
 using System.Reflection;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -37,6 +35,7 @@ namespace ClipTyper
         private bool _isDragging;
         private Point _dragOffset;
         private bool _hasDragged;
+        private bool _isSecondClick;      // of a double-click
         private Point _dragStartScreenPos;
 
         // Place: the monitor the overlay belongs to, and the edge it is parked at (see OverlayPlacement)
@@ -51,13 +50,13 @@ namespace ClipTyper
         private Point _slideTarget;
         private int _slideStep;           // pixels per timer tick
 
-        // Focus tracking — polls the foreground window so we know where to
-        // return focus when the overlay is clicked.
+        // Focus tracking — polls the foreground window so we know which window to type into when the
+        // overlay is clicked while a window of ClipTyper is active.
         private System.Windows.Forms.Timer _focusTracker = null!;
         private IntPtr _lastForegroundWindow = IntPtr.Zero;
 
         // Callbacks for clip-typing and cancellation
-        private readonly Action _triggerClipType;
+        private readonly Action<IntPtr> _triggerClipType;
         private readonly Action? _stopTyping;
         private readonly Func<bool>? _isTypingQuery;
         private ToolStripMenuItem? _stopTypingMenuItem;
@@ -85,7 +84,8 @@ namespace ClipTyper
         // ── Constructor ─────────────────────────────────────────────
 
         /// <param name="triggerClipType">
-        /// Callback to invoke when the user clicks the overlay to start typing.
+        /// Callback to invoke when the user clicks the overlay to start typing, with the window to type
+        /// into (zero if none is known).
         /// </param>
         /// <param name="onStopTyping">
         /// Optional callback to invoke when user requests typing cancellation from the overlay.
@@ -93,7 +93,7 @@ namespace ClipTyper
         /// <param name="isTypingQuery">
         /// Optional callback querying whether typing is actively running.
         /// </param>
-        public OverlayForm(Action triggerClipType, Action? onStopTyping = null, Func<bool>? isTypingQuery = null)
+        public OverlayForm(Action<IntPtr> triggerClipType, Action? onStopTyping = null, Func<bool>? isTypingQuery = null)
         {
             _triggerClipType = triggerClipType;
             _stopTyping = onStopTyping;
@@ -354,6 +354,20 @@ namespace ClipTyper
                 _stopTypingMenuItem.Visible = isTypingActive;
                 _stopTypingSeparator.Visible = isTypingActive;
             };
+
+            // The overlay stays pulled out while its menu is open. The mouse has usually left it by the
+            // end, and nothing would report that again.
+            _overlayMenu.Closed += (s, e) =>
+            {
+                if (!IsHandleCreated || Disposing || IsDisposed) return;
+                BeginInvoke(new Action(() =>
+                {
+                    if (!IsDisposed && !Bounds.Contains(Cursor.Position))
+                    {
+                        OnMouseLeaveOverlay(this, EventArgs.Empty);
+                    }
+                }));
+            };
         }
 
         private void PopulateMonitorMenu(ToolStripMenuItem monitorMenu)
@@ -401,27 +415,24 @@ namespace ClipTyper
             }
         }
 
-        /// <summary>
-        /// Polls the foreground window every 250ms and stores the handle
-        /// of the last window that is NOT a ClipTyper window. This is used
-        /// for focus restoration when the overlay is clicked.
-        /// </summary>
         private void InitializeFocusTracker()
         {
             _focusTracker = new System.Windows.Forms.Timer { Interval = 250 };
-            _focusTracker.Tick += (_, _) =>
-            {
-                var fg = NativeMethods.GetForegroundWindow();
-                if (fg == IntPtr.Zero) return;
-
-                // Settings, About and ClipTyper's questions are never the place to type into
-                _ = NativeMethods.GetWindowThreadProcessId(fg, out uint processId);
-                if (processId != 0 && processId != Environment.ProcessId)
-                {
-                    _lastForegroundWindow = fg;
-                }
-            };
+            _focusTracker.Tick += (_, _) => RememberForegroundWindow();
             _focusTracker.Start();
+        }
+
+        /// <summary>
+        /// Stores the active window. Settings, About and ClipTyper's questions are never the place to
+        /// type into: while one of them is active, the window before it stays remembered.
+        /// </summary>
+        private void RememberForegroundWindow()
+        {
+            var window = NativeMethods.GetForegroundWindow();
+            if (window != IntPtr.Zero && !NativeMethods.IsOwnWindow(window))
+            {
+                _lastForegroundWindow = window;
+            }
         }
 
         private void InitializePeekTimer()
@@ -544,11 +555,13 @@ namespace ClipTyper
         /// Preserves the overlay's anchor position so it stays visually
         /// in the same spot after resizing.
         /// </summary>
-        public void ApplyScale(int scalePercent)
+        /// <param name="scalePercent">Size in percent of the base size.</param>
+        /// <param name="save">False for a preview: nothing is stored.</param>
+        public void ApplyScale(int scalePercent, bool save = true)
         {
             _scalePercent = scalePercent;
             ApplySize();
-            if (_isInitialized)
+            if (save && _isInitialized)
             {
                 SavePosition();
             }
@@ -600,6 +613,7 @@ namespace ClipTyper
                 _dragOffset = e.Location;
                 _dragStartScreenPos = Cursor.Position;
                 _hasDragged = false;
+                _isSecondClick = e.Clicks > 1;
             }
             else if (e.Button == MouseButtons.Right)
             {
@@ -635,7 +649,8 @@ namespace ClipTyper
         {
             if (e.Button != MouseButtons.Left) return;
 
-            bool wasClick = !_hasDragged;
+            // The second click of a double-click would stop what the first one has just started
+            bool wasClick = !_hasDragged && !_isSecondClick;
 
             if (_isDragging)
             {
@@ -671,26 +686,9 @@ namespace ClipTyper
             // steal focus from the target window. The cursor stays in whatever
             // input field was active (password box, RDP session, etc.).
             //
-            // As a safety net, if the foreground window changed for any reason,
-            // we restore it explicitly.
-
-            var targetWindow = _lastForegroundWindow;
-
-            Task.Run(() =>
-            {
-                // Brief pause to let the mouse-up event finish
-                Thread.Sleep(150);
-
-                // Safety net: if focus somehow shifted, force it back
-                var currentFg = NativeMethods.GetForegroundWindow();
-                if (targetWindow != IntPtr.Zero && currentFg != targetWindow)
-                {
-                    NativeMethods.ForceForegroundWindow(targetWindow);
-                    Thread.Sleep(300);
-                }
-
-                _triggerClipType();
-            });
+            // The window that is active at this moment counts, not the one of the last timer tick.
+            RememberForegroundWindow();
+            _triggerClipType(_lastForegroundWindow);
         }
 
         // ── Peek / Slide animation ──────────────────────────────────
@@ -795,10 +793,15 @@ namespace ClipTyper
 
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
-            // Not Windows' suggestion: the size follows the overlay's own monitor (see SizeOn)
+            // Not Windows' suggestion: the size follows the overlay's own monitor (see SizeOn).
+            // At an inner edge this also comes while the overlay slides from one monitor to the other;
+            // its size stays the same then, and parking it again would stop it halfway.
             e.Cancel = true;
             base.OnDpiChanged(e);
-            ApplySize();
+            if (Size != SizeOn(_screen))
+            {
+                ApplySize();
+            }
         }
 
         protected override void OnLocationChanged(EventArgs e)

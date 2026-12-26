@@ -34,7 +34,7 @@ namespace ClipTyper
         public bool OverlayEnabled { get; set; }
         public string OverlaySize { get; set; } = "Small";   // "Small" | "Medium" | "Large" (Deprecated, kept for compatibility)
         public int OverlayScalePercent { get; set; } = 100;
-        public int OverlayMonitorIndex { get; set; }
+        public int OverlayMonitorIndex { get; set; } = -1;   // -1 = none stored yet: the primary monitor
         // Identifies the physical monitor (see Monitors.GetId), because the index changes when
         // monitors are added or removed. "" = not known, use the index (settings from before v1.8.2).
         public string OverlayMonitorId { get; set; } = "";

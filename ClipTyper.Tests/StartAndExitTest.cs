@@ -132,7 +132,7 @@ namespace ClipTyper.Tests
         {
             StaThread.Run(() =>
             {
-                using var overlay = new OverlayForm(() => { });
+                using var overlay = new OverlayForm(_ => { });
                 int requests = 0;
                 overlay.CloseRequested += () => requests++;
                 _ = overlay.Handle;

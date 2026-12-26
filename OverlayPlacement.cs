@@ -43,22 +43,30 @@ namespace ClipTyper
         /// <summary>Position behind the edge: about 30 % of the overlay stays visible.</summary>
         public static Point Parked(Rectangle overlay, ScreenEdge edge, Rectangle area) => edge switch
         {
-            ScreenEdge.Right => new Point(area.Right - (int)(overlay.Width * 0.3), overlay.Top),
-            ScreenEdge.Left => new Point(area.Left - (int)(overlay.Width * 0.7), overlay.Top),
-            ScreenEdge.Top => new Point(overlay.Left, area.Top - (int)(overlay.Height * 0.7)),
-            ScreenEdge.Bottom => new Point(overlay.Left, area.Bottom - (int)(overlay.Height * 0.3)),
+            ScreenEdge.Right => new Point(area.Right - (int)(overlay.Width * 0.3), TopInside(overlay, area)),
+            ScreenEdge.Left => new Point(area.Left - (int)(overlay.Width * 0.7), TopInside(overlay, area)),
+            ScreenEdge.Top => new Point(LeftInside(overlay, area), area.Top - (int)(overlay.Height * 0.7)),
+            ScreenEdge.Bottom => new Point(LeftInside(overlay, area), area.Bottom - (int)(overlay.Height * 0.3)),
             _ => overlay.Location
         };
 
         /// <summary>Position at the edge, but fully visible: while the mouse is over the overlay.</summary>
         public static Point PulledOut(Rectangle overlay, ScreenEdge edge, Rectangle area) => edge switch
         {
-            ScreenEdge.Right => new Point(area.Right - overlay.Width, overlay.Top),
-            ScreenEdge.Left => new Point(area.Left, overlay.Top),
-            ScreenEdge.Top => new Point(overlay.Left, area.Top),
-            ScreenEdge.Bottom => new Point(overlay.Left, area.Bottom - overlay.Height),
+            ScreenEdge.Right => new Point(area.Right - overlay.Width, TopInside(overlay, area)),
+            ScreenEdge.Left => new Point(area.Left, TopInside(overlay, area)),
+            ScreenEdge.Top => new Point(LeftInside(overlay, area), area.Top),
+            ScreenEdge.Bottom => new Point(LeftInside(overlay, area), area.Bottom - overlay.Height),
             _ => overlay.Location
         };
+
+        // An overlay sticks out at one edge only. In a corner, for example over the taskbar, too little of
+        // it would be left to see and grab.
+        private static int TopInside(Rectangle overlay, Rectangle area) =>
+            Math.Max(area.Top, Math.Min(overlay.Top, area.Bottom - overlay.Height));
+
+        private static int LeftInside(Rectangle overlay, Rectangle area) =>
+            Math.Max(area.Left, Math.Min(overlay.Left, area.Right - overlay.Width));
 
         /// <summary>Default: at the right edge, vertically centered.</summary>
         public static Point Default(Size size, Rectangle area) =>
@@ -89,11 +97,12 @@ namespace ClipTyper
 
         /// <summary>
         /// Finds the monitor stored in the settings: by its id, and only if that one is not connected (or
-        /// no id is stored, as before v1.8.2) by its number. Returns -1 when neither exists.
+        /// no id is stored, as before v1.8.2) by its number. Returns -1 when neither exists: the primary
+        /// monitor, which is also the place as long as nothing is stored.
         /// </summary>
         /// <param name="monitorIds">Ids of the connected monitors, in the order Windows lists them.</param>
         /// <param name="storedId">Stored monitor id, "" if unknown.</param>
-        /// <param name="storedIndex">Stored number of the monitor.</param>
+        /// <param name="storedIndex">Stored number of the monitor, -1 if none is stored.</param>
         /// <param name="isStoredMonitor">
         /// False when another monitor has to stand in for the stored one, which is not connected.
         /// </param>
@@ -112,7 +121,7 @@ namespace ClipTyper
             }
 
             bool indexExists = storedIndex >= 0 && storedIndex < monitorIds.Count;
-            isStoredMonitor = indexExists && string.IsNullOrEmpty(storedId);
+            isStoredMonitor = string.IsNullOrEmpty(storedId) && (indexExists || storedIndex < 0);
             return indexExists ? storedIndex : -1;
         }
     }
