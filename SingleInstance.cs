@@ -5,7 +5,7 @@ namespace ClipTyper
 {
     /// <summary>
     /// Only one ClipTyper runs per Windows session. A second start does not open another one: it asks
-    /// the running ClipTyper to show its settings.
+    /// the running ClipTyper to show its settings, or takes its place if it was started as administrator.
     /// </summary>
     internal static class SingleInstance
     {
@@ -35,6 +35,49 @@ namespace ClipTyper
                 // The running ClipTyper was started as administrator and this one was not
             }
             return null;
+        }
+
+        /// <summary>
+        /// True when this process was started as administrator and the running ClipTyper was not, so only
+        /// this one could type into administrator windows. Windows does not say it for a process of
+        /// another user; then the running one counts as a normal one.
+        /// </summary>
+        public static bool HasMoreRightsThanRunningInstance(string windowTitle = MessageWindowTitle)
+        {
+            if (!Environment.IsPrivilegedProcess) return false;
+
+            IntPtr window = NativeMethods.FindWindowW(null, windowTitle);
+            if (window == IntPtr.Zero) return false;
+            _ = NativeMethods.GetWindowThreadProcessId(window, out uint processId);
+            return NativeMethods.IsProcessElevated(processId) != true;
+        }
+
+        public static ConfirmationRequest ReplaceQuestion() => new(
+            Caption: "ClipTyper",
+            Heading: "Restart ClipTyper as administrator?",
+            Text: "ClipTyper is already running, but without administrator rights. Windows does not let it type into " +
+                  "administrator windows that way.",
+            ConfirmButtonText: "Restart",
+            IsWarning: false);
+
+        /// <summary>
+        /// Asks the running ClipTyper to end and takes its place. Returns null when it has not ended in time.
+        /// </summary>
+        public static Mutex? ReplaceRunningInstance(string windowTitle = MessageWindowTitle, int timeoutMs = 5000)
+        {
+            IntPtr window = NativeMethods.FindWindowW(null, windowTitle);
+            if (window != IntPtr.Zero)
+            {
+                _ = NativeMethods.PostMessageW(window, ShutdownMessages.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            }
+
+            long giveUpAt = Environment.TickCount64 + timeoutMs;
+            while (true)
+            {
+                if (TryAcquire() is Mutex mutex) return mutex;
+                if (Environment.TickCount64 >= giveUpAt) return null;
+                Thread.Sleep(100);
+            }
         }
 
         /// <summary>

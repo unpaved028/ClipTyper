@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -39,8 +40,9 @@ namespace ClipTyper
             {
                 var currentVersion = GetCurrentVersion();
 
-                using var client = new HttpClient();
-                client.Timeout = TimeSpan.FromSeconds(5);
+                // Proxies in companies often want the Windows sign-in
+                using var client = new HttpClient(new HttpClientHandler { DefaultProxyCredentials = CredentialCache.DefaultCredentials });
+                client.Timeout = TimeSpan.FromSeconds(10);
                 client.DefaultRequestHeaders.Add("User-Agent", $"ClipTyper/{currentVersion}");
 
                 var response = await client.GetAsync(ReleasesApiUrl);
@@ -75,9 +77,10 @@ namespace ClipTyper
                     ReleaseUrl: htmlUrl,
                     ReleaseNotes: bodyNotes);
             }
-            catch
+            catch (Exception ex)
             {
-                return null; // Network failure or parse error
+                Logger.LogInfo($"Update check not possible: {ex.Message}"); // offline, blocked, or an unexpected answer
+                return null;
             }
         }
 

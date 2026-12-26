@@ -70,6 +70,7 @@ namespace ClipTyper.Tests
             protected override void WndProc(ref Message m)
             {
                 if (m.Msg == SingleInstance.ShowSettingsMessage) Received++;
+                if (ShutdownMessages.Handle(ref m, Application.ExitThread)) return;
                 base.WndProc(ref m);
             }
         }
@@ -94,6 +95,42 @@ namespace ClipTyper.Tests
         public void SecondStart_WithoutAReachableWindow_SaysSo()
         {
             Assert.False(SingleInstance.ShowSettingsOfRunningInstance("ClipTyper test " + Guid.NewGuid().ToString("N")));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void StartAsAdministrator_TakesThePlaceOfTheRunningClipTyper(bool runningOneAnswers)
+        {
+            using (var free = SingleInstance.TryAcquire())
+            {
+                if (free == null) return; // a real ClipTyper is running on this PC
+                free.ReleaseMutex();
+            }
+
+            string title = "ClipTyper test " + Guid.NewGuid().ToString("N");
+            using var started = new ManualResetEventSlim();
+            using var end = new ManualResetEventSlim();
+            var running = new Thread(() =>
+            {
+                using var mutex = SingleInstance.TryAcquire();
+                using var window = new MessageWindow { Text = title };
+                _ = window.Handle;
+                started.Set();
+                if (runningOneAnswers) Application.Run(); // until it is asked to end
+                else end.Wait();
+                mutex!.ReleaseMutex();
+            });
+            running.SetApartmentState(ApartmentState.STA);
+            running.Start();
+            started.Wait();
+
+            using var ours = SingleInstance.ReplaceRunningInstance(title, timeoutMs: runningOneAnswers ? 10_000 : 300);
+
+            Assert.Equal(runningOneAnswers, ours != null);
+            ours?.ReleaseMutex();
+            end.Set();
+            running.Join();
         }
 
         [Fact]

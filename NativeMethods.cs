@@ -243,7 +243,7 @@ namespace ClipTyper
         /// Null when Windows does not answer: ClipTyper may not look into most administrator processes,
         /// but neither into protected ones that accept typed input all the same.
         /// </summary>
-        private static bool? IsProcessElevated(uint processId)
+        internal static bool? IsProcessElevated(uint processId)
         {
             IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
             if (process == IntPtr.Zero) return null;

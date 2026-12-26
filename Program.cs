@@ -15,19 +15,8 @@ namespace ClipTyper
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            Mutex? singleInstance = SingleInstance.TryAcquire();
-            if (singleInstance == null)
-            {
-                if (!SingleInstance.ShowSettingsOfRunningInstance())
-                {
-                    Dialogs.Show(
-                        null,
-                        TaskDialogIcon.Information,
-                        "ClipTyper is already running",
-                        "Look for the ClipTyper icon in the notification area of the taskbar. Double-click it for settings, or right-click it for the menu.");
-                }
-                return;
-            }
+            Mutex? singleInstance = SingleInstance.TryAcquire() ?? HandleSecondStart();
+            if (singleInstance == null) return;
 
             // Set unhandled exception mode to catch UI thread exceptions
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -64,6 +53,29 @@ namespace ClipTyper
                 singleInstance.ReleaseMutex();
                 singleInstance.Dispose();
             }
+        }
+
+        /// <summary>
+        /// ClipTyper is running already. Returns the mutex if this process takes its place, otherwise null.
+        /// </summary>
+        private static Mutex? HandleSecondStart()
+        {
+            if (SingleInstance.HasMoreRightsThanRunningInstance())
+            {
+                if (!Dialogs.Confirm(null, SingleInstance.ReplaceQuestion())) return null;
+                if (SingleInstance.ReplaceRunningInstance() is Mutex mutex) return mutex;
+            }
+            else if (SingleInstance.ShowSettingsOfRunningInstance())
+            {
+                return null;
+            }
+
+            Dialogs.Show(
+                null,
+                TaskDialogIcon.Information,
+                "ClipTyper is already running",
+                "Look for the ClipTyper icon in the notification area of the taskbar. Double-click it for settings, or right-click it for the menu.");
+            return null;
         }
     }
 }
