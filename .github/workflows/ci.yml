@@ -190,5 +190,10 @@ jobs:
           Stop-Process -Name ClipTyper -Force
           Write-Host "OK: started as administrator, ClipTyper took the place of the running one"
 
+      # Real keys and clicks, and the window of another program that they arrive in
+      - name: Typing smoke test
+        shell: pwsh
+        run: ./tools/typing-smoke-test.ps1 -Exe ./publish-winget/ClipTyper.exe
+
       - name: Compile Inno Setup Installer (pre-release version)
         run: iscc /DMyAppVersion=9.9.9-beta1 setup.iss
