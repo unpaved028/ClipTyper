@@ -24,6 +24,7 @@ namespace ClipTyper.Tests
         [InlineData(Keys.Enter, "Enter")]
         [InlineData(Keys.Back, "Backspace")]
         [InlineData(Keys.PrintScreen, "Print Screen")]
+        [InlineData(Keys.Cancel, "Break")]
         [InlineData(Keys.Space, "Space")]
         public void KeyNames_AreTheOnesOnTheKeyboard(Keys key, string expected)
         {
@@ -122,11 +123,13 @@ namespace ClipTyper.Tests
         }
 
         /// <summary>The dialog with its hotkey box, as if the user had just clicked the box.</summary>
-        private static void WithRecorder(Action<SettingsForm, TextBox, FocusSimulator, Func<string, bool>> test)
+        private static void WithRecorder(
+            Action<SettingsForm, TextBox, FocusSimulator, Func<string, bool>> test,
+            Func<GlobalHotkey.Modifiers, Keys, bool>? isOwnShortcut = null)
         {
             StaThread.Run(() =>
             {
-                using var form = new SettingsForm();
+                using var form = new SettingsForm(isOwnShortcut);
                 form.CreateControl();
                 var page = form.Controls.OfType<TabControl>().Single().TabPages[0];
                 var box = page.Controls.OfType<TextBox>().Single(t => t.AccessibleName == "Hotkey to type the clipboard");
@@ -151,6 +154,8 @@ namespace ClipTyper.Tests
         [InlineData(Keys.Control | Keys.C, null, "Ctrl + C is reserved and cannot be used.")]
         [InlineData(Keys.F5, null, "Use Ctrl, Alt, Shift or Win together with a key.")]
         [InlineData(Keys.LWin, null, "Press the new shortcut. Esc cancels.")]
+        [InlineData(Keys.Packet, null, "Press the new shortcut. Esc cancels.")]
+        [InlineData(Keys.Control | Keys.ProcessKey, null, "Press the new shortcut. Esc cancels.")]
         public void Recorder_ShowsTheShortcutAndWhatToKnowAboutIt(Keys pressed, string? expectedBox, string expectedStatus)
         {
             WithRecorder((form, box, _, showsStatus) =>
@@ -160,6 +165,63 @@ namespace ClipTyper.Tests
                 Assert.True(showsStatus(expectedStatus));
                 Assert.Equal(expectedBox ?? "Press the new shortcut…", box.Text);
             });
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern nint SendMessageW(IntPtr hWnd, int msg, nint wParam, nint lParam);
+
+        [Fact]
+        public void Recorder_NoticesPrintScreen_AlthoughOnlyItsReleaseIsReported()
+        {
+            WithRecorder((_, box, _, showsStatus) =>
+            {
+                const int WM_KEYUP = 0x0101;
+                _ = SendMessageW(box.Handle, WM_KEYUP, (int)Keys.PrintScreen, 0);
+                Assert.True(showsStatus("Use Ctrl, Alt, Shift or Win together with a key."));
+            });
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Recorder_TellsItsOwnShortcutsFromThoseOfOthers(bool isOwn)
+        {
+            WithRecorder((form, _, _, showsStatus) =>
+            {
+                using var window = new Form();
+                using var hotkey = new GlobalHotkey(window.Handle, 1);
+                Assert.True(hotkey.Register(Ctrl | Alt | Shift, Keys.F13));
+
+                Press(form, Keys.Control | Keys.Alt | Keys.Shift | Keys.F13);
+
+                Assert.True(showsStatus(isOwn
+                    ? "Ctrl + Alt + Shift + F13 is available."
+                    : "Ctrl + Alt + Shift + F13 is already used by another app or by the other ClipTyper shortcut."));
+            }, isOwnShortcut: (_, _) => isOwn);
+        }
+
+        [Theory]
+        [InlineData(true, "Ctrl + Shift + F14 is already used by another app or by the other ClipTyper shortcut.")]
+        [InlineData(false, "Ctrl + Shift + F14 is available.")]
+        public void Recorder_IgnoresTheOverlayShortcut_WhenItIsSwitchedOff(bool enabled, string expectedStatus)
+        {
+            var before = SettingsManager.Current.Clone();
+            try
+            {
+                SettingsManager.Current.OverlayToggleModifiers = (int)(Ctrl | Shift);
+                SettingsManager.Current.OverlayToggleKey = (int)Keys.F14;
+                SettingsManager.Current.OverlayToggleEnabled = enabled;
+
+                WithRecorder((form, _, _, showsStatus) =>
+                {
+                    Press(form, Keys.Control | Keys.Shift | Keys.F14);
+                    Assert.True(showsStatus(expectedStatus));
+                });
+            }
+            finally
+            {
+                SettingsManager.Current.CopyFrom(before);
+            }
         }
 
         [Fact]

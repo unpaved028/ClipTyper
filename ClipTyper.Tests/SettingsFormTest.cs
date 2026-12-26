@@ -282,6 +282,51 @@ namespace ClipTyper.Tests
         }
 
         [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void SettingsForm_KeepsWhatTheMenusHaveChangedMeanwhile_UnlessTheUserChangedItHereToo(bool changedHere)
+        {
+            var before = SettingsManager.Current.Clone();
+            try
+            {
+                var current = SettingsManager.Current;
+                current.CopyFrom(new AppSettings { OverlayEnabled = true });
+
+                AppSettings? saved = null;
+                RunOnSta(() =>
+                {
+                    using var form = new SettingsForm();
+                    ShowWithoutTakingFocus(form);
+                    form.SettingsSaved += (settings, _) => saved = settings;
+
+                    // The menus of the tray icon and the overlay still work
+                    current.EnableVkCompatibilityMode = true;
+                    current.TargetKeyboardLayout = "0000040C";
+                    current.OverlayEnabled = false;
+                    current.OverlayScalePercent = 50;
+
+                    if (changedHere)
+                    {
+                        var layouts = Descendants(form).OfType<ComboBox>().Single(c => c.Items.OfType<KeyboardLayoutOption>().Any());
+                        layouts.SelectedItem = layouts.Items.OfType<KeyboardLayoutOption>().Single(o => o.Klid == "00000409");
+                        Descendants(form.Controls.OfType<TabControl>().Single().TabPages[3]).OfType<TrackBar>().Single().Value = 150;
+                    }
+                    form.Controls.OfType<Button>().Single(b => b.Text == "Save").PerformClick();
+                });
+
+                Assert.NotNull(saved);
+                Assert.True(saved.EnableVkCompatibilityMode);
+                Assert.False(saved.OverlayEnabled);
+                Assert.Equal(changedHere ? "00000409" : "0000040C", saved.TargetKeyboardLayout);
+                Assert.Equal(changedHere ? 150 : 50, saved.OverlayScalePercent);
+            }
+            finally
+            {
+                SettingsManager.Current.CopyFrom(before);
+            }
+        }
+
+        [Theory]
         [InlineData("", "Same as this PC")]
         [InlineData("00000409", "English (United States)")]
         [InlineData("00001009", "Keyboard layout 00001009")] // valid KLID outside the curated list

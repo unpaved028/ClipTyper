@@ -119,7 +119,7 @@ namespace ClipTyper.Tests
                 SettingsManager.Current.LastUpdateCheckUtc = checkedAt; // ... then the update check finishes
                 SettingsManager.Current.OverlayX = 700;                 // ... and the overlay is moved
 
-                SettingsManager.ReplaceDialogFields(edited);
+                Assert.True(SettingsManager.ReplaceDialogFields(edited, out _));
                 var loaded = SettingsManager.Load();
 
                 Assert.Equal(60, loaded.KeystrokeDelayMs);

@@ -197,7 +197,8 @@ namespace ClipTyper
             }
         }
 
-        private static bool IsAutoStartPointingHere()
+        /// <summary>True when Windows starts this EXE at the sign-in.</summary>
+        internal static bool IsAutoStartPointingHere()
         {
             try
             {

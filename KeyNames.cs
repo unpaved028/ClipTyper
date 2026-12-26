@@ -45,6 +45,7 @@ namespace ClipTyper
                 case Keys.Scroll: return "Scroll Lock";
                 case Keys.NumLock: return "Num Lock";
                 case Keys.Apps: return "Menu key";
+                case Keys.Cancel: return "Break"; // Ctrl+Pause
             }
 
             if (IsLayoutKey(key))
