@@ -13,25 +13,32 @@ namespace ClipTyper
     /// </summary>
     public class AboutForm : Form
     {
-        private const string WingetUpgradeCommand = "winget upgrade unpaved028.ClipTyper";
         private const int ContentWidth = 340;
 
         private readonly Button _updateBtn;
         private readonly Label _updateLabel;
         private readonly TextBox _notesBox;
         private readonly LinkLabel _readMoreLink;
-        private readonly FlowLayoutPanel _wingetRow;
+        private readonly FlowLayoutPanel _commandRow;
         private readonly Button _copyCmdBtn;
         private readonly LinkLabel _downloadLink;
+        private readonly string? _updateCommand;
         private string _releaseUrl = "https://github.com/unpaved028/ClipTyper/releases/latest";
 
         public event Action<UpdateChecker.UpdateCheckResult>? UpdateAvailable;
 
+        /// <param name="hotkeyText">The hotkey as text, or "None".</param>
+        /// <param name="overlayActive">The overlay button is shown.</param>
+        /// <param name="cachedUpdateResult">Result of the check at startup, if there was one.</param>
+        /// <param name="updateCommand">The command that updates this copy; null offers the download instead.</param>
         public AboutForm(
             string hotkeyText,
             bool overlayActive,
-            UpdateChecker.UpdateCheckResult? cachedUpdateResult)
+            UpdateChecker.UpdateCheckResult? cachedUpdateResult,
+            string? updateCommand)
         {
+            _updateCommand = updateCommand;
+
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -115,10 +122,10 @@ namespace ClipTyper
             _readMoreLink = new LinkLabel { Text = "Read more...", AutoSize = true, Margin = new Padding(0, 4, 0, 0), Visible = false };
             _readMoreLink.LinkClicked += (_, _) => OpenUrl(_releaseUrl);
 
-            // Installed (Winget) mode: winget command with copy button
+            // Installed by a package manager: its command with a copy button
             var cmdLabel = new Label
             {
-                Text = WingetUpgradeCommand,
+                Text = updateCommand ?? "",
                 AutoSize = true,
                 Font = new Font("Consolas", 8.5f),
                 Margin = new Padding(0, 6, 12, 0)
@@ -128,16 +135,16 @@ namespace ClipTyper
             {
                 try
                 {
-                    Clipboard.SetText(WingetUpgradeCommand);
+                    Clipboard.SetText(cmdLabel.Text);
                     _copyCmdBtn.Text = "✓ Copied";
                 }
                 catch { }
             };
-            _wingetRow = Row(cmdLabel, _copyCmdBtn);
-            _wingetRow.Margin = new Padding(0, 8, 0, 0);
-            _wingetRow.Visible = false;
+            _commandRow = Row(cmdLabel, _copyCmdBtn);
+            _commandRow.Margin = new Padding(0, 8, 0, 0);
+            _commandRow.Visible = false;
 
-            // Portable mode: link directly to release page
+            // Downloaded by hand: link to the release page
             _downloadLink = new LinkLabel { Text = "Download latest release on GitHub", AutoSize = true, Margin = new Padding(0, 8, 0, 0), Visible = false };
             _downloadLink.LinkClicked += (_, _) => OpenUrl(_releaseUrl);
 
@@ -152,7 +159,7 @@ namespace ClipTyper
             };
             content.Controls.AddRange(new Control[]
             {
-                infoLabel, linkRow, buttonRow, _updateLabel, _notesBox, _readMoreLink, _wingetRow, _downloadLink
+                infoLabel, linkRow, buttonRow, _updateLabel, _notesBox, _readMoreLink, _commandRow, _downloadLink
             });
             Controls.Add(content);
             foreach (var link in new[] { repoLink, issueLink, _readMoreLink, _downloadLink })
@@ -224,7 +231,7 @@ namespace ClipTyper
             _updateLabel.Visible = false;
             _notesBox.Visible = false;
             _readMoreLink.Visible = false;
-            _wingetRow.Visible = false;
+            _commandRow.Visible = false;
             _downloadLink.Visible = false;
         }
 
@@ -251,14 +258,14 @@ namespace ClipTyper
                 _readMoreLink.Visible = true;
             }
 
-            if (SettingsManager.IsPortable)
+            if (_updateCommand == null)
             {
                 _downloadLink.Visible = true;
             }
             else
             {
                 _copyCmdBtn.Text = "Copy";
-                _wingetRow.Visible = true;
+                _commandRow.Visible = true;
             }
         }
 

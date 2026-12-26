@@ -35,6 +35,9 @@ namespace ClipTyper
         public string OverlaySize { get; set; } = "Small";   // "Small" | "Medium" | "Large" (Deprecated, kept for compatibility)
         public int OverlayScalePercent { get; set; } = 100;
         public int OverlayMonitorIndex { get; set; }
+        // Identifies the physical monitor (see Monitors.GetId), because the index changes when
+        // monitors are added or removed. "" = not known, use the index (settings from before v1.8.2).
+        public string OverlayMonitorId { get; set; } = "";
         public int OverlayX { get; set; } = -1;              // -1 = default (right edge)
         public int OverlayY { get; set; } = -1;              // -1 = default (vertically centered)
         // false: OverlayX/Y were saved by a DPI-unaware version (logical pixels) and are migrated
@@ -77,6 +80,10 @@ namespace ClipTyper
         // Autostart (only used in Winget/installed mode)
         public bool AutoStartEnabled { get; set; } = true;
 
+        // The plain ClipTyper.exe without Setup asks once whether it may add its Start menu shortcut and
+        // autostart entry (v1.8.2). null = not asked yet.
+        public bool? StartupEntriesAllowed { get; set; }
+
         // Automatic Update Check (v1.4.1+)
         public bool AutoUpdateCheckEnabled { get; set; } = true;
         public DateTime? LastUpdateCheckUtc { get; set; }
@@ -103,13 +110,28 @@ namespace ClipTyper
         /// </summary>
         public void CopyFrom(AppSettings source)
         {
-            OverlayEnabled = source.OverlayEnabled;
+            CopyDialogFieldsFrom(source);
+
             OverlaySize = source.OverlaySize;
-            OverlayScalePercent = source.OverlayScalePercent;
-            OverlayMonitorIndex = source.OverlayMonitorIndex;
             OverlayX = source.OverlayX;
             OverlayY = source.OverlayY;
             OverlayPositionDpiAware = source.OverlayPositionDpiAware;
+
+            StartupEntriesAllowed = source.StartupEntriesAllowed;
+            LastUpdateCheckUtc = source.LastUpdateCheckUtc;
+            LastRunVersion = source.LastRunVersion;
+        }
+
+        /// <summary>
+        /// Copies only what the user edits in the Settings dialog. The rest (overlay position, time of the
+        /// last update check, ...) can change while the dialog is open and must not be set back.
+        /// </summary>
+        public void CopyDialogFieldsFrom(AppSettings source)
+        {
+            OverlayEnabled = source.OverlayEnabled;
+            OverlayScalePercent = source.OverlayScalePercent;
+            OverlayMonitorIndex = source.OverlayMonitorIndex;
+            OverlayMonitorId = source.OverlayMonitorId;
 
             KeystrokeDelayMs = source.KeystrokeDelayMs;
             SanitizeInput = source.SanitizeInput;
@@ -139,12 +161,10 @@ namespace ClipTyper
 
             AutoStartEnabled = source.AutoStartEnabled;
             AutoUpdateCheckEnabled = source.AutoUpdateCheckEnabled;
-            LastUpdateCheckUtc = source.LastUpdateCheckUtc;
 
             EnableDiagnosticLogging = source.EnableDiagnosticLogging;
 
             Theme = source.Theme;
-            LastRunVersion = source.LastRunVersion;
         }
     }
 
@@ -349,6 +369,7 @@ namespace ClipTyper
                             {
                                 loaded.Theme = AppTheme.System;
                             }
+                            loaded.OverlayMonitorId ??= "";
 
                             Current = loaded;
                             return Current;
@@ -375,6 +396,19 @@ namespace ClipTyper
             lock (_fileLock)
             {
                 Current.CopyFrom(newSettings);
+                Save();
+            }
+        }
+
+        /// <summary>
+        /// Takes over the fields of the Settings dialog and persists to disk; everything else in
+        /// <see cref="Current"/> stays as it is.
+        /// </summary>
+        public static void ReplaceDialogFields(AppSettings edited)
+        {
+            lock (_fileLock)
+            {
+                Current.CopyDialogFieldsFrom(edited);
                 Save();
             }
         }

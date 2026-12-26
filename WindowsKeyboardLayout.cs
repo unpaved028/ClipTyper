@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 
 namespace ClipTyper
 {
@@ -68,8 +69,7 @@ namespace ClipTyper
             bool wasLoaded = Array.IndexOf(loadedBefore, hkl) >= 0;
 
             // LoadKeyboardLayout falls back to another layout when the requested one is not available.
-            long requestedLanguage = uint.Parse(klid, NumberStyles.HexNumber, CultureInfo.InvariantCulture) & 0xFFFF;
-            if ((hkl.ToInt64() & 0xFFFF) != requestedLanguage)
+            if (!IsLayout(hkl, klid, ReadLayoutId))
             {
                 if (!wasLoaded)
                 {
@@ -78,7 +78,50 @@ namespace ClipTyper
                 return null;
             }
 
-            return new WindowsKeyboardLayout(hkl, !wasLoaded, hkl == localHkl);
+            return new WindowsKeyboardLayout(hkl, !wasLoaded, LayoutPart(hkl) == LayoutPart(localHkl));
+        }
+
+        /// <summary>
+        /// The part of a layout handle that names the keyboard layout; the rest is the input language, which
+        /// can differ (English as the language with a German keyboard).
+        /// </summary>
+        internal static uint LayoutPart(IntPtr hkl) => (uint)((hkl.ToInt64() >> 16) & 0xFFFF);
+
+        /// <summary>
+        /// Whether the handle belongs to the layout with this KLID. Several layouts share a language (US and
+        /// US-International); those are numbered by their "Layout Id" in the registry.
+        /// </summary>
+        internal static bool IsLayout(IntPtr hkl, string klid, Func<string, string?> readLayoutId)
+        {
+            uint requested = uint.Parse(klid, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            if ((hkl.ToInt64() & 0xFFFF) != (requested & 0xFFFF))
+            {
+                return false;
+            }
+
+            uint layout = LayoutPart(hkl);
+            return (layout & 0xF000) switch
+            {
+                0xF000 => uint.TryParse(readLayoutId(klid), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint id) &&
+                          (id & 0x0FFF) == (layout & 0x0FFF),
+                0xE000 => true, // an input method (IME): it has its own numbers
+                _ => layout == requested
+            };
+        }
+
+        private static string? ReadLayoutId(string klid)
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Control\Keyboard Layouts\" + klid);
+                return key?.GetValue("Layout Id") as string;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning($"Could not read the keyboard layout {klid} from the registry: {ex.Message}");
+                return null;
+            }
         }
 
         public short VkKeyScan(char c) => NativeMethods.VkKeyScanExW(c, _hkl);
@@ -86,6 +129,25 @@ namespace ClipTyper
         public uint ScanCode(ushort vk) => NativeMethods.MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC_EX, _hkl);
 
         public bool IsDeadKey(ushort vk, ushort scan, bool shift, bool altGr)
+        {
+            return Translate(vk, scan, shift, altGr, _hkl, out _) < 0;
+        }
+
+        /// <summary>
+        /// The character that AltGr plus a key types on this PC's current keyboard layout, or null.
+        /// </summary>
+        public static string? GetAltGrCharacter(uint vk, bool shift)
+        {
+            IntPtr hkl = NativeMethods.GetKeyboardLayout(0);
+            uint scan = NativeMethods.MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC_EX, hkl);
+            int result = Translate(vk, scan, shift, altGr: true, hkl, out char[] buffer);
+
+            // Negative: a dead key, the buffer holds the accent on its own
+            string text = new string(buffer, 0, result < 0 ? 1 : result);
+            return text.Length == 0 || text.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) ? null : text;
+        }
+
+        private static int Translate(uint vk, uint scan, bool shift, bool altGr, IntPtr hkl, out char[] buffer)
         {
             var keyState = new byte[256];
             if (shift)
@@ -101,9 +163,8 @@ namespace ClipTyper
                 keyState[VK_RMENU] = 0x80;
             }
 
-            var buffer = new char[8];
-            int result = NativeMethods.ToUnicodeEx(vk, scan, keyState, buffer, buffer.Length, ToUnicodeDoNotChangeKeyboardState, _hkl);
-            return result < 0;
+            buffer = new char[8];
+            return NativeMethods.ToUnicodeEx(vk, scan, keyState, buffer, buffer.Length, ToUnicodeDoNotChangeKeyboardState, hkl);
         }
 
         public void Dispose()

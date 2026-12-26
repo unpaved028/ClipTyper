@@ -181,6 +181,7 @@ namespace ClipTyper.Tests
                 current.OverlayEnabled = true;
                 current.OverlayScalePercent = 150;
                 current.OverlayMonitorIndex = 0;
+                current.OverlayMonitorId = @"\\?\DISPLAY#NOT_CONNECTED";
                 current.AutoStartEnabled = false;
                 current.AutoUpdateCheckEnabled = false;
                 current.LastUpdateCheckUtc = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
@@ -229,12 +230,50 @@ namespace ClipTyper.Tests
                 Assert.True(saved.OverlayEnabled);
                 Assert.Equal(150, saved.OverlayScalePercent);
                 Assert.Equal(0, saved.OverlayMonitorIndex);
+                Assert.Equal(@"\\?\DISPLAY#NOT_CONNECTED", saved.OverlayMonitorId); // not chosen anew, so it stays
                 Assert.False(saved.AutoStartEnabled);
                 Assert.False(saved.AutoUpdateCheckEnabled);
                 Assert.Equal(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc), saved.LastUpdateCheckUtc);
                 Assert.False(saved.EnableDiagnosticLogging);
                 Assert.Equal(AppTheme.Dark, saved.Theme);
                 Assert.Equal("1.8.0", saved.LastRunVersion);
+            }
+            finally
+            {
+                SettingsManager.Current.CopyFrom(before);
+            }
+        }
+
+        [Theory]
+        [InlineData(false, false)]  // answered "No" while the dialog was open: the untouched box changes nothing
+        [InlineData(true, true)]    // ticked by the user: that counts
+        public void SettingsForm_Autostart_IsOnlySavedWhenTheUserChangesIt(bool toggle, bool expected)
+        {
+            if (SettingsManager.IsPortable) return; // the box does not exist there
+
+            var before = SettingsManager.Current.Clone();
+            try
+            {
+                SettingsManager.Current.AutoStartEnabled = !toggle;
+                SettingsManager.Current.CredentialAutoTypeMode = CredentialMode.Off;
+
+                AppSettings? saved = null;
+                RunOnSta(() =>
+                {
+                    using var form = new SettingsForm();
+                    ShowWithoutTakingFocus(form);
+                    form.SettingsSaved += (settings, _) => saved = settings;
+
+                    SettingsManager.Current.AutoStartEnabled = false;
+                    var box = Descendants(form).OfType<CheckBox>().Single(c => c.Text.Contains("with Windows", StringComparison.Ordinal));
+                    if (toggle)
+                    {
+                        box.Checked = true;
+                    }
+                    form.Controls.OfType<Button>().Single(b => b.Text == "Save").PerformClick();
+                });
+
+                Assert.Equal(expected, saved!.AutoStartEnabled);
             }
             finally
             {

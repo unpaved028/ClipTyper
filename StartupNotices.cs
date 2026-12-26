@@ -18,7 +18,7 @@ namespace ClipTyper
     {
         /// <summary>
         /// Highlight of the current minor release (max. 255 characters, end-user language).
-        /// Update it for every minor release; see DEPLOY.md.
+        /// Update it for every minor release.
         /// </summary>
         public const string WhatsNewText =
             "Type into consoles that use another keyboard layout: right-click the tray icon and choose " +

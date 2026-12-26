@@ -46,6 +46,94 @@ namespace ClipTyper.Tests
             Assert.False(target.EnableDiagnosticLogging);
         }
 
+        /// <summary>Settings in which every property differs from its default.</summary>
+        private static AppSettings EveryPropertyChanged()
+        {
+            var settings = new AppSettings();
+            foreach (var property in typeof(AppSettings).GetProperties())
+            {
+                object? value = property.GetValue(settings);
+                object changed = property.PropertyType switch
+                {
+                    var t when t == typeof(bool) => !(bool)value!,
+                    var t when t == typeof(bool?) => true,
+                    var t when t == typeof(int) => (int)value! + 1,
+                    var t when t == typeof(ushort) => (ushort)((ushort)value! + 1),
+                    var t when t == typeof(string) => value + "x",
+                    var t when t == typeof(DateTime?) => new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+                    var t when t.IsEnum => Enum.ToObject(t, Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture) + 1),
+                    var t => throw new NotSupportedException($"{property.Name}: add {t} to this test")
+                };
+                property.SetValue(settings, changed);
+            }
+            return settings;
+        }
+
+        private static string[] DifferentProperties(AppSettings a, AppSettings b) =>
+            typeof(AppSettings).GetProperties().Where(p => !Equals(p.GetValue(a), p.GetValue(b))).Select(p => p.Name).Order().ToArray();
+
+        // Not edited in the Settings dialog: these can change while it is open
+        private static readonly string[] NotInTheDialog =
+        {
+            nameof(AppSettings.LastRunVersion), nameof(AppSettings.LastUpdateCheckUtc),
+            nameof(AppSettings.OverlayPositionDpiAware), nameof(AppSettings.OverlaySize),
+            nameof(AppSettings.OverlayX), nameof(AppSettings.OverlayY),
+            nameof(AppSettings.StartupEntriesAllowed)
+        };
+
+        [Fact]
+        public void AppSettings_Clone_MissesNoProperty()
+        {
+            var original = EveryPropertyChanged();
+
+            Assert.Empty(DifferentProperties(original, original.Clone()));
+            // The test itself would be useless if a property still had its default
+            Assert.Equal(typeof(AppSettings).GetProperties().Length, DifferentProperties(original, new AppSettings()).Length);
+        }
+
+        [Fact]
+        public void AppSettings_CopyDialogFieldsFrom_LeavesOnlyTheRestAlone()
+        {
+            var edited = EveryPropertyChanged();
+            var target = new AppSettings();
+
+            target.CopyDialogFieldsFrom(edited);
+
+            Assert.Equal(NotInTheDialog, DifferentProperties(edited, target));
+        }
+
+        [Fact]
+        public void SettingsManager_ReplaceDialogFields_KeepsWhatChangedWhileTheDialogWasOpen()
+        {
+            var before = SettingsManager.Current.Clone();
+            string tempDir = Path.Combine(Path.GetTempPath(), "ClipTyper_Test_" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                SettingsManager.SetSettingsFileForTesting(Path.Combine(tempDir, "settings.json"));
+                SettingsManager.Current.CopyFrom(new AppSettings());
+                var edited = SettingsManager.Current.Clone(); // the dialog is opened ...
+                edited.KeystrokeDelayMs = 60;
+
+                var checkedAt = new DateTime(2026, 12, 26, 10, 0, 0, DateTimeKind.Utc);
+                SettingsManager.Current.LastUpdateCheckUtc = checkedAt; // ... then the update check finishes
+                SettingsManager.Current.OverlayX = 700;                 // ... and the overlay is moved
+
+                SettingsManager.ReplaceDialogFields(edited);
+                var loaded = SettingsManager.Load();
+
+                Assert.Equal(60, loaded.KeystrokeDelayMs);
+                Assert.Equal(checkedAt, loaded.LastUpdateCheckUtc);
+                Assert.Equal(700, loaded.OverlayX);
+            }
+            finally
+            {
+                SettingsManager.SetSettingsFileForTesting(null);
+                SettingsManager.Current.CopyFrom(before);
+                try { Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
         [Fact]
         public void SettingsManager_ThreadSafeSaveAndLoad_DoesNotThrow_AndDoesNotTouchRealSettings()
         {
@@ -91,6 +179,7 @@ namespace ClipTyper.Tests
                 OverlaySize = "Medium",
                 OverlayScalePercent = 150,
                 OverlayMonitorIndex = 1,
+                OverlayMonitorId = @"\\?\DISPLAY#ABC1234#5&0&UID1#{e6f07b5f}",
                 OverlayX = 40,
                 OverlayY = 80,
                 KeystrokeDelayMs = 40,
@@ -116,7 +205,8 @@ namespace ClipTyper.Tests
                 AutoStartEnabled = false,
                 AutoUpdateCheckEnabled = false,
                 LastUpdateCheckUtc = stamp,
-                EnableDiagnosticLogging = false
+                EnableDiagnosticLogging = false,
+                StartupEntriesAllowed = false
             };
 
             try
@@ -129,6 +219,7 @@ namespace ClipTyper.Tests
                 Assert.Equal("Medium", loaded.OverlaySize);
                 Assert.Equal(150, loaded.OverlayScalePercent);
                 Assert.Equal(1, loaded.OverlayMonitorIndex);
+                Assert.Equal(original.OverlayMonitorId, loaded.OverlayMonitorId);
                 Assert.Equal(40, loaded.OverlayX);
                 Assert.Equal(80, loaded.OverlayY);
                 Assert.Equal(40, loaded.KeystrokeDelayMs);
@@ -155,6 +246,7 @@ namespace ClipTyper.Tests
                 Assert.False(loaded.AutoUpdateCheckEnabled);
                 Assert.Equal(stamp, loaded.LastUpdateCheckUtc);
                 Assert.False(loaded.EnableDiagnosticLogging);
+                Assert.False(loaded.StartupEntriesAllowed);
             }
             finally
             {

@@ -19,6 +19,9 @@ namespace ClipTyper
         private readonly IKeyboardLayoutProvider _layoutProvider;
         private int _isTypingFlag; // 0 = idle, 1 = typing active
         private CancellationTokenSource? _cts;
+        private readonly ManualResetEventSlim _noKeysBeingSent = new(initialState: true);
+        private volatile bool _disposed;
+        private const int DisposeTimeoutMs = 500;
 
         /// <summary>
         /// Gets whether a typing session is currently in progress.
@@ -82,12 +85,12 @@ namespace ClipTyper
                 return;
             }
 
-            _cts = new CancellationTokenSource();
-            CancellationTokenSource? ctsToDispose = null;
+            var cts = new CancellationTokenSource();
+            _cts = cts;
 
             try
             {
-                await Task.Run(() => PerformClipType());
+                await Task.Run(() => PerformClipType(cts.Token));
             }
             catch (Exception ex)
             {
@@ -102,19 +105,13 @@ namespace ClipTyper
             }
             finally
             {
-                ctsToDispose = _cts;
                 _cts = null;
-                try
-                {
-                    ctsToDispose?.Dispose();
-                }
-                catch (ObjectDisposedException) { }
-
+                cts.Dispose();
                 Interlocked.Exchange(ref _isTypingFlag, 0);
             }
         }
 
-        private void PerformClipType()
+        private void PerformClipType(CancellationToken cancel)
         {
             IntPtr targetHWnd = NativeMethods.GetForegroundWindow();
 
@@ -145,7 +142,11 @@ namespace ClipTyper
             // 3. Max Text Length Check & Confirmation
             if (settings.MaxTextLengthThreshold > 0 && textToType.Length > settings.MaxTextLengthThreshold)
             {
-                double estSeconds = (textToType.Length * (settings.KeystrokeDelayMs + 5)) / 1000.0;
+                double estSeconds = KeyboardSimulator.EstimateTypingTime(
+                    textToType,
+                    settings.KeystrokeDelayMs,
+                    settings.EnableVkCompatibilityMode,
+                    KeyboardSimulator.MeasureTimerTickMs()).TotalSeconds;
                 string timeStr = estSeconds >= 60 ? $"{estSeconds / 60:F1} minutes" : $"{estSeconds:F0} seconds";
 
                 bool userConfirmed = false;
@@ -214,11 +215,11 @@ namespace ClipTyper
 
                 if (credResult != null)
                 {
-                    PerformCredentialAutoType(credResult, settings, targetHWnd, textToType, vkLayout);
+                    PerformCredentialAutoType(credResult, settings, targetHWnd, textToType, vkLayout, cancel);
                     return;
                 }
 
-                PerformStandardType(textToType, settings, targetHWnd, vkLayout);
+                PerformStandardType(textToType, settings, targetHWnd, vkLayout, cancel);
             }
             finally
             {
@@ -307,26 +308,50 @@ namespace ClipTyper
             return characters.Count > maxShown ? $"{list}  (+{characters.Count - maxShown} more)" : list;
         }
 
-        private void PerformStandardType(string textToType, AppSettings settings, IntPtr targetHWnd, KeyboardLayoutMapper? vkLayout)
+        private void PerformStandardType(string textToType, AppSettings settings, IntPtr targetHWnd, KeyboardLayoutMapper? vkLayout, CancellationToken cancel)
         {
             PostToUI(() => ProgressChanged?.Invoke(true, 0, textToType.Length));
 
-            TypeResult result = _keyboardSender.SendText(
-                textToType,
-                delayMs: settings.KeystrokeDelayMs,
-                targetHWnd: targetHWnd,
-                vkLayout: vkLayout,
-                sanitize: settings.SanitizeInput,
-                newlineMode: settings.NewlineHandling,
-                enableJitter: settings.EnableTypingJitter,
-                jitterRangeMs: settings.TypingJitterRangeMs,
-                onProgress: (current, total) =>
-                {
-                    PostToUI(() => ProgressChanged?.Invoke(true, current, total));
-                },
-                isCancelRequested: () => _cts?.IsCancellationRequested == true
-            );
+            TypeResult result = SendText(textToType, settings, targetHWnd, vkLayout, settings.NewlineHandling,
+                (current, total) => PostToUI(() => ProgressChanged?.Invoke(true, current, total)), cancel);
 
+            FinishRun(result, settings);
+        }
+
+        /// <summary>Types one text with the user's settings and lets <see cref="Dispose()"/> wait for the end of it.</summary>
+        private TypeResult SendText(
+            string text,
+            AppSettings settings,
+            IntPtr targetHWnd,
+            KeyboardLayoutMapper? vkLayout,
+            NewlineMode newlineMode,
+            Action<int, int> onProgress,
+            CancellationToken cancel)
+        {
+            _noKeysBeingSent.Reset();
+            try
+            {
+                return _keyboardSender.SendText(
+                    text,
+                    delayMs: settings.KeystrokeDelayMs,
+                    targetHWnd: targetHWnd,
+                    vkLayout: vkLayout,
+                    sanitize: settings.SanitizeInput,
+                    newlineMode: newlineMode,
+                    enableJitter: settings.EnableTypingJitter,
+                    jitterRangeMs: settings.TypingJitterRangeMs,
+                    onProgress: onProgress,
+                    isCancelRequested: () => cancel.IsCancellationRequested);
+            }
+            finally
+            {
+                _noKeysBeingSent.Set();
+            }
+        }
+
+        /// <summary>Resets the progress display, then plays the sound or tells the user why typing stopped.</summary>
+        private void FinishRun(TypeResult result, AppSettings settings)
+        {
             PostToUISync(() =>
             {
                 ProgressChanged?.Invoke(false, 0, 0);
@@ -341,7 +366,8 @@ namespace ClipTyper
             AppSettings settings,
             IntPtr targetHWnd,
             string clipboardText,
-            KeyboardLayoutMapper? vkLayout)
+            KeyboardLayoutMapper? vkLayout,
+            CancellationToken cancel)
         {
             // Security: Never log actual credential content or lengths (TD-79)!
             Logger.LogInfo("Starting Credential Auto-Type (2 stages).");
@@ -354,30 +380,12 @@ namespace ClipTyper
             PostToUI(() => ProgressChanged?.Invoke(true, 0, totalChars));
 
             // ── Stage 1: Username ──
-            TypeResult r1 = _keyboardSender.SendText(
-                stage1Text,
-                delayMs: settings.KeystrokeDelayMs,
-                targetHWnd: targetHWnd,
-                vkLayout: vkLayout,
-                sanitize: settings.SanitizeInput,
-                newlineMode: NewlineMode.Enter,
-                enableJitter: settings.EnableTypingJitter,
-                jitterRangeMs: settings.TypingJitterRangeMs,
-                onProgress: (current, _) =>
-                {
-                    PostToUI(() => ProgressChanged?.Invoke(true, current, totalChars));
-                },
-                isCancelRequested: () => _cts?.IsCancellationRequested == true
-            );
+            TypeResult r1 = SendText(stage1Text, settings, targetHWnd, vkLayout, NewlineMode.Enter,
+                (current, _) => PostToUI(() => ProgressChanged?.Invoke(true, current, totalChars)), cancel);
 
             if (r1 != TypeResult.Completed)
             {
-                PostToUISync(() =>
-                {
-                    ProgressChanged?.Invoke(false, 0, 0);
-                    TypingCompleted?.Invoke(false);
-                });
-                HandleTypingResult(r1, settings);
+                FinishRun(r1, settings);
                 return;
             }
 
@@ -386,17 +394,17 @@ namespace ClipTyper
             bool transitionSent = NativeMethods.GetForegroundWindow() == targetHWnd;
             if (transitionSent)
             {
-                _keyboardSender.SendVirtualKey(cred.TransitionVk, cred.TransitionNeedsShift);
+                if (!_keyboardSender.SendVirtualKey(cred.TransitionVk, cred.TransitionNeedsShift))
+                {
+                    // Without the Tab the password would land in the username field
+                    FinishRun(TypeResult.InputBlocked, settings);
+                    return;
+                }
 
                 // ── Stage Delay: Esc and Stop Typing work here too, before the password ──
-                if (!WaitForStageDelay(settings.CredentialStageDelayMs))
+                if (!WaitForStageDelay(settings.CredentialStageDelayMs, cancel))
                 {
-                    PostToUISync(() =>
-                    {
-                        ProgressChanged?.Invoke(false, 0, 0);
-                        TypingCompleted?.Invoke(false);
-                    });
-                    HandleTypingResult(TypeResult.AbortedByEscape, settings);
+                    FinishRun(TypeResult.AbortedByEscape, settings);
                     return;
                 }
             }
@@ -420,29 +428,10 @@ namespace ClipTyper
             }
 
             // ── Stage 2: Password ──
-            TypeResult r2 = _keyboardSender.SendText(
-                stage2Text,
-                delayMs: settings.KeystrokeDelayMs,
-                targetHWnd: targetHWnd,
-                vkLayout: vkLayout,
-                sanitize: settings.SanitizeInput,
-                newlineMode: NewlineMode.Enter,
-                enableJitter: settings.EnableTypingJitter,
-                jitterRangeMs: settings.TypingJitterRangeMs,
-                onProgress: (current, _) =>
-                {
-                    PostToUI(() => ProgressChanged?.Invoke(true, stage1Text.Length + current, totalChars));
-                },
-                isCancelRequested: () => _cts?.IsCancellationRequested == true
-            );
+            TypeResult r2 = SendText(stage2Text, settings, targetHWnd, vkLayout, NewlineMode.Enter,
+                (current, _) => PostToUI(() => ProgressChanged?.Invoke(true, stage1Text.Length + current, totalChars)), cancel);
 
-            PostToUISync(() =>
-            {
-                ProgressChanged?.Invoke(false, 0, 0);
-                TypingCompleted?.Invoke(r2 == TypeResult.Completed);
-            });
-
-            HandleTypingResult(r2, settings);
+            FinishRun(r2, settings);
 
             // ── Optional Auto-Clear of Clipboard ──
             if (r2 == TypeResult.Completed && settings.CredentialAutoClearClipboard)
@@ -452,12 +441,12 @@ namespace ClipTyper
         }
 
         /// <summary>Waits between username and password. Returns false when the user aborts.</summary>
-        private bool WaitForStageDelay(int delayMs)
+        private bool WaitForStageDelay(int delayMs, CancellationToken cancel)
         {
             long end = Environment.TickCount64 + delayMs;
             while (true)
             {
-                if (_cts?.IsCancellationRequested == true || _keyboardSender.IsAbortKeyPressed()) return false;
+                if (cancel.IsCancellationRequested || _keyboardSender.IsAbortKeyPressed()) return false;
                 long remaining = end - Environment.TickCount64;
                 if (remaining <= 0) return true;
                 Thread.Sleep((int)Math.Min(remaining, 20));
@@ -539,6 +528,8 @@ namespace ClipTyper
 
         private void PostToUI(Action action)
         {
+            if (_disposed) return; // the application is closing: nothing is left to update
+
             if (_syncContext != null)
             {
                 _syncContext.Post(_ => action(), null);
@@ -551,6 +542,8 @@ namespace ClipTyper
 
         private void PostToUISync(Action action)
         {
+            if (_disposed) return;
+
             if (_syncContext != null)
             {
                 _syncContext.Send(_ => action(), null);
@@ -567,12 +560,20 @@ namespace ClipTyper
             GC.SuppressFinalize(this);
         }
 
+        /// <summary>
+        /// Stops a running typing session and waits until the current keystroke is finished. Ending the
+        /// process in the middle of one would leave a key pressed for the whole Windows session.
+        /// </summary>
         protected virtual void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && !_disposed)
             {
-                _cts?.Dispose();
-                _cts = null;
+                _disposed = true;
+                CancelTyping();
+                if (!_noKeysBeingSent.Wait(DisposeTimeoutMs))
+                {
+                    Logger.LogWarning("Typing did not stop in time while closing.");
+                }
             }
         }
     }

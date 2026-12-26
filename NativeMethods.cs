@@ -217,59 +217,68 @@ namespace ClipTyper
         private const int ERROR_ACCESS_DENIED = 5;
 
         /// <summary>
-        /// Checks if the process of the given window is running with higher privileges
-        /// (Elevated / Admin) while ClipTyper is running non-elevated (UIPI restriction).
+        /// True when Windows does not let ClipTyper type into this window (UIPI): the window belongs to a
+        /// process that runs as administrator, and ClipTyper does not.
         /// </summary>
         public static bool IsTargetWindowElevated(IntPtr hWnd)
         {
-            if (hWnd == IntPtr.Zero) return false;
+            if (hWnd == IntPtr.Zero || Environment.IsPrivilegedProcess) return false;
 
             _ = GetWindowThreadProcessId(hWnd, out uint targetPid);
             if (targetPid == 0) return false;
 
-            bool currentIsElevated = IsProcessElevatedInternal(System.Diagnostics.Process.GetCurrentProcess().Handle);
-            if (currentIsElevated) return false; // If ClipTyper is Admin, UIPI won't block it
-
-            IntPtr hTargetProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, targetPid);
-            if (hTargetProcess == IntPtr.Zero)
-            {
-                int error = Marshal.GetLastWin32Error();
-                if (error == ERROR_ACCESS_DENIED)
-                {
-                    // Access denied trying to query target process -> Target is elevated
-                    return true;
-                }
-                return false;
-            }
-
-            try
-            {
-                bool targetIsElevated = IsProcessElevatedInternal(hTargetProcess);
-                return targetIsElevated && !currentIsElevated;
-            }
-            finally
-            {
-                CloseHandle(hTargetProcess);
-            }
+            return IsProcessElevated(targetPid) ?? IsInputBlocked(hWnd);
         }
 
-        private static bool IsProcessElevatedInternal(IntPtr hProcess)
+        /// <summary>
+        /// Null when Windows does not answer: ClipTyper may not look into most administrator processes,
+        /// but neither into protected ones that accept typed input all the same.
+        /// </summary>
+        private static bool? IsProcessElevated(uint processId)
         {
-            if (!OpenProcessToken(hProcess, TOKEN_QUERY, out IntPtr hToken))
-                return false;
+            IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+            if (process == IntPtr.Zero) return null;
 
+            IntPtr token = IntPtr.Zero;
             try
             {
-                if (GetTokenInformation(hToken, TokenElevation, out int isElevated, sizeof(int), out _))
-                {
-                    return isElevated != 0;
-                }
+                if (!OpenProcessToken(process, TOKEN_QUERY, out token)) return null;
+                return GetTokenInformation(token, TokenElevation, out int isElevated, sizeof(int), out _)
+                    ? isElevated != 0
+                    : null;
             }
             finally
             {
-                CloseHandle(hToken);
+                if (token != IntPtr.Zero) CloseHandle(token);
+                CloseHandle(process);
             }
-            return false;
         }
+
+        /// <summary>
+        /// Posts a message that means nothing to any program. Windows refuses it with "access denied"
+        /// under the same rule that blocks typed input.
+        /// </summary>
+        private static bool IsInputBlocked(IntPtr hWnd)
+        {
+            uint message = RegisterWindowMessageW("ClipTyper.InputProbe");
+            return message != 0 &&
+                   !PostMessageW(hWnd, message, IntPtr.Zero, IntPtr.Zero) &&
+                   Marshal.GetLastWin32Error() == ERROR_ACCESS_DENIED;
+        }
+
+        // Messages to another ClipTyper process (second start) and to a target window
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        internal static extern IntPtr FindWindowW(string? lpClassName, string? lpWindowName);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        internal static extern uint RegisterWindowMessageW(string lpString);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool AllowSetForegroundWindow(uint dwProcessId);
     }
 }

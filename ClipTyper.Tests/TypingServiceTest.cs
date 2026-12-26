@@ -14,6 +14,10 @@ namespace ClipTyper.Tests
         public KeyboardLayoutMapper? LastVkLayout { get; private set; }
         public int SimulatedDelayMs { get; set; } = 10;
         public ushort LastVirtualKey { get; private set; }
+        public bool AcceptVirtualKey { get; set; } = true;
+
+        /// <summary>Set while the fake is inside SendText, so a test knows that a run is active.</summary>
+        public ManualResetEventSlim Sending { get; } = new();
 
         public TypeResult SendText(
             string text,
@@ -30,6 +34,7 @@ namespace ClipTyper.Tests
             SendTextCallCount++;
             LastSentText = text;
             LastVkLayout = vkLayout;
+            Sending.Set();
 
             for (int i = 0; i < text.Length; i++)
             {
@@ -49,10 +54,11 @@ namespace ClipTyper.Tests
             return TypeResult.Completed;
         }
 
-        public void SendVirtualKey(ushort vk, bool shift = false)
+        public bool SendVirtualKey(ushort vk, bool shift = false)
         {
             SendVirtualKeyCallCount++;
             LastVirtualKey = vk;
+            return AcceptVirtualKey;
         }
     }
 
@@ -238,6 +244,72 @@ namespace ClipTyper.Tests
             finally
             {
                 SettingsManager.Current.CredentialAutoTypeMode = origMode;
+            }
+        }
+
+        [Fact]
+        public async Task TypingService_CredentialAutoType_BlockedTab_NeverTypesThePassword()
+        {
+            var sender = new FakeKeyboardSender { SimulatedDelayMs = 0, AcceptVirtualKey = false };
+            var prompt = new FakeUserPrompt();
+            var service = new TypingService(
+                keyboardSender: sender,
+                clipboardReader: new FakeClipboardReader { TextToReturn = "admin\tsecretPass123" },
+                userPrompt: prompt);
+            bool? completed = null;
+            service.TypingCompleted += result => completed = result;
+
+            var before = SettingsManager.Current.Clone();
+            try
+            {
+                SettingsManager.Current.CredentialAutoTypeMode = CredentialMode.TabOnly;
+                SettingsManager.Current.CredentialStageDelayMs = 0;
+
+                await service.TriggerClipTypeAsync();
+
+                Assert.Equal(1, sender.SendTextCallCount);
+                Assert.Equal("admin", sender.LastSentText);
+                Assert.Equal(1, prompt.WarningCount);
+                Assert.False(completed);
+            }
+            finally
+            {
+                SettingsManager.Current.CopyFrom(before);
+            }
+        }
+
+        [Fact]
+        public async Task TypingService_Dispose_StopsTypingAndWaitsForTheEndOfTheKeystroke()
+        {
+            var sender = new FakeKeyboardSender { SimulatedDelayMs = 5 };
+            var prompt = new FakeUserPrompt();
+            var service = new TypingService(
+                keyboardSender: sender,
+                clipboardReader: new FakeClipboardReader { TextToReturn = new string('x', 2000) },
+                userPrompt: prompt);
+            int lastProgress = 0;
+            service.ProgressChanged += (_, current, _) => lastProgress = current;
+
+            var before = SettingsManager.Current.Clone();
+            try
+            {
+                SettingsManager.Current.CredentialAutoTypeMode = CredentialMode.Off;
+
+                Task run = service.TriggerClipTypeAsync();
+                Assert.True(sender.Sending.Wait(5000));
+                service.Dispose();
+                int progressAfterDispose = lastProgress;
+
+                await run.WaitAsync(TimeSpan.FromSeconds(5));
+
+                Assert.InRange(progressAfterDispose, 0, 1999);
+                Assert.Equal(progressAfterDispose, lastProgress); // nothing is typed or reported afterwards
+                Assert.Equal(0, prompt.WarningCount);
+                service.Dispose(); // a second call does nothing
+            }
+            finally
+            {
+                SettingsManager.Current.CopyFrom(before);
             }
         }
 

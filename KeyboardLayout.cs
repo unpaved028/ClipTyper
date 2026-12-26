@@ -119,7 +119,10 @@ namespace ClipTyper
         /// <summary>
         /// When the target layout is also the local one, AltGr is sent the way Windows reports a
         /// physical AltGr press (Left Ctrl + Right Alt together). For a different target layout only
-        /// Right Alt is sent, so the remote side applies its own AltGr handling.
+        /// Right Alt is sent, exactly like pressing that key on the local keyboard, and the remote side
+        /// applies its own AltGr handling. An additional Left Ctrl would do harm there: a German Linux
+        /// text console turns Ctrl + AltGr + Q into a NUL character instead of @ (noVNC merges the two
+        /// into one AltGr and works either way).
         /// </summary>
         public bool AltGrWithLeftCtrl => _layout.MatchesLocalLayout;
 
@@ -138,8 +141,9 @@ namespace ClipTyper
 
         /// <summary>
         /// Returns the distinct characters of <paramref name="text"/> that have no key on the target
-        /// layout, in order of first appearance. Line breaks (handled by the newline setting) and control
-        /// characters (never typed) are ignored; a surrogate pair is reported as one element.
+        /// layout, in order of first appearance. Line breaks (handled by the newline setting), Tab (always
+        /// the Tab key) and control characters (never typed) are ignored; a surrogate pair is reported as
+        /// one element.
         /// </summary>
         public IReadOnlyList<string> FindUnmappable(string text)
         {
@@ -147,7 +151,7 @@ namespace ClipTyper
             for (int i = 0; i < text.Length; i++)
             {
                 char c = text[i];
-                if (c == '\r' || c == '\n' || KeyboardSimulator.IsSkippedControlChar(c)) continue;
+                if (c == '\r' || c == '\n' || c == '\t' || KeyboardSimulator.IsSkippedControlChar(c)) continue;
 
                 string element;
                 if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))

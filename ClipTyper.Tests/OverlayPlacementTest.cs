@@ -1,0 +1,222 @@
+using ClipTyper;
+using Xunit;
+
+namespace ClipTyper.Tests
+{
+    [Collection("SettingsState")]
+    public class OverlayPlacementTest
+    {
+        // Two monitors side by side, the taskbar on the first one
+        private static readonly Rectangle LeftMonitor = new(0, 0, 1920, 1040);
+        private static readonly Rectangle RightMonitor = new(1920, 0, 2560, 1440);
+        private static readonly Size Size = new(128, 128);
+
+        // ── Geometry ────────────────────────────────────────────────
+
+        [Theory]
+        [InlineData(1791, 400, "Right")]     // 1 px away
+        [InlineData(1900, 400, "Right")]     // sticks out
+        [InlineData(1783, 400, "Right")]     // 9 px away
+        [InlineData(1782, 400, "None")]      // 10 px away
+        [InlineData(5, 400, "Left")]
+        [InlineData(-60, 400, "Left")]
+        [InlineData(700, 3, "Top")]
+        [InlineData(700, 910, "Bottom")]
+        [InlineData(700, 400, "None")]
+        public void FindEdge_AtOrBeyondTheEdge(int x, int y, string expected)
+        {
+            var edge = OverlayPlacement.FindEdge(new Rectangle(new Point(x, y), Size), LeftMonitor, OverlayPlacement.EdgeThreshold);
+            Assert.Equal(expected, edge.ToString());
+        }
+
+        [Theory]
+        [InlineData("Right")]
+        [InlineData("Left")]
+        [InlineData("Top")]
+        [InlineData("Bottom")]
+        public void ParkedOverlay_IsReachable_AndFoundAtTheSameEdgeAgain(string edgeName)
+        {
+            var edge = Enum.Parse<ScreenEdge>(edgeName);
+            foreach (var area in new[] { LeftMonitor, RightMonitor })
+            {
+                var free = new Rectangle(new Point(area.Left + 700, area.Top + 400), Size);
+                var parked = new Rectangle(OverlayPlacement.Parked(free, edge, area), Size);
+                var pulledOut = new Rectangle(OverlayPlacement.PulledOut(parked, edge, area), Size);
+
+                // This is what a restart checks: up to v1.8.1 it looked at the center, which is outside
+                Assert.True(OverlayPlacement.IsReachable(parked, area));
+                Assert.Equal(edge, OverlayPlacement.FindEdge(parked, area, OverlayPlacement.EdgeThreshold));
+                Assert.Equal(parked.Location, OverlayPlacement.Parked(parked, edge, area));
+
+                Assert.True(area.Contains(pulledOut));
+                Assert.Equal(parked.Location, OverlayPlacement.Parked(pulledOut, edge, area));
+
+                var visible = Rectangle.Intersect(parked, area);
+                Assert.InRange(visible.Width * visible.Height / (double)(128 * 128), 0.29, 0.32);
+            }
+        }
+
+        [Theory]
+        [InlineData(1882, 400, true)]        // parked at the right edge of the left monitor
+        [InlineData(1895, 400, false)]       // a strip that is too narrow to grab
+        [InlineData(4000, 400, false)]       // on the other monitor
+        [InlineData(1882, 1020, false)]      // only a corner
+        public void IsReachable_NeedsAPartThatCanBeGrabbed(int x, int y, bool expected)
+        {
+            Assert.Equal(expected, OverlayPlacement.IsReachable(new Rectangle(new Point(x, y), Size), LeftMonitor));
+        }
+
+        [Fact]
+        public void MoveToArea_KeepsTheRelativePlace_AndTheEdge()
+        {
+            // Free: the center stays at the same fraction of the monitor, also with another size
+            var centered = new Rectangle(new Point(896, 456), Size);
+            Assert.Equal(new Point(1920 + 1280 - 96, 720 - 96),
+                OverlayPlacement.MoveToArea(centered, ScreenEdge.None, LeftMonitor, RightMonitor, new Size(192, 192)));
+
+            // Parked: at the same edge there, whether it is pulled out at the moment or not
+            var parked = new Rectangle(OverlayPlacement.Parked(centered, ScreenEdge.Right, LeftMonitor), Size);
+            var pulledOut = new Rectangle(OverlayPlacement.PulledOut(centered, ScreenEdge.Right, LeftMonitor), Size);
+            Assert.Equal(RightMonitor.Right - 128, OverlayPlacement.MoveToArea(parked, ScreenEdge.Right, LeftMonitor, RightMonitor, Size).X);
+            Assert.Equal(RightMonitor.Right - 128, OverlayPlacement.MoveToArea(pulledOut, ScreenEdge.Right, LeftMonitor, RightMonitor, Size).X);
+        }
+
+        // ── Recognizing the monitor ─────────────────────────────────
+
+        [Theory]
+        [InlineData("B", 1, 1, true)]        // unchanged
+        [InlineData("B", 0, 1, true)]        // the numbering has changed: the id counts
+        [InlineData("b", 0, 1, true)]
+        [InlineData("GONE", 1, 1, false)]    // not connected: the number is only a stand-in
+        [InlineData("GONE", 5, -1, false)]
+        [InlineData("", 1, 1, true)]         // settings from before v1.8.2
+        [InlineData("", 5, -1, false)]
+        [InlineData("", -1, -1, false)]
+        public void FindMonitor_ByIdFirst_ThenByNumber(string storedId, int storedIndex, int expectedIndex, bool expectedStored)
+        {
+            int index = OverlayPlacement.FindMonitor(new[] { "A", "B" }, storedId, storedIndex, out bool isStored);
+
+            Assert.Equal(expectedIndex, index);
+            Assert.Equal(expectedStored, isStored);
+        }
+
+        [Fact]
+        public void MonitorIds_AreKnownAndDifferent()
+        {
+            var ids = Screen.AllScreens.Select(Monitors.GetId).ToList();
+
+            Assert.All(ids, id => Assert.False(string.IsNullOrWhiteSpace(id)));
+            Assert.Equal(ids.Count, ids.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        }
+
+        // ── The real window on the primary monitor ──────────────────
+
+        private static readonly Rectangle Area = Screen.PrimaryScreen!.WorkingArea;
+
+        private static void WithOverlay(Action<AppSettings> prepare, Action<OverlayForm, AppSettings> check)
+        {
+            var before = SettingsManager.Current.Clone();
+            string tempDir = Path.Combine(Path.GetTempPath(), "ClipTyper_Test_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                SettingsManager.SetSettingsFileForTesting(Path.Combine(tempDir, "settings.json"));
+                var settings = SettingsManager.Current;
+                settings.CopyFrom(new AppSettings
+                {
+                    OverlayEnabled = true,
+                    OverlayPositionDpiAware = true,
+                    OverlayMonitorIndex = Array.IndexOf(Screen.AllScreens, Screen.PrimaryScreen),
+                    OverlayMonitorId = Monitors.GetId(Screen.PrimaryScreen!)
+                });
+                prepare(settings);
+                StaThread.Run(() =>
+                {
+                    using var overlay = new OverlayForm(() => { });
+                    overlay.Show();
+                    check(overlay, settings);
+                });
+            }
+            finally
+            {
+                SettingsManager.SetSettingsFileForTesting(null);
+                SettingsManager.Current.CopyFrom(before);
+                try { Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void Overlay_FirstStart_ParksAtTheRightEdge_AndRemembersThePlace()
+        {
+            WithOverlay(s => s.OverlayMonitorId = "", (overlay, settings) =>
+            {
+                Assert.Equal(Area.Right - (int)(overlay.Width * 0.3), overlay.Left);
+                Assert.Equal(Area.Top + (Area.Height - overlay.Height) / 2, overlay.Top);
+                Assert.Equal(overlay.Location, new Point(settings.OverlayX, settings.OverlayY));
+                Assert.Equal(Monitors.GetId(Screen.PrimaryScreen!), settings.OverlayMonitorId);
+            });
+        }
+
+        [Theory]
+        [InlineData("Left")]
+        [InlineData("Right")]
+        [InlineData("Top")]
+        [InlineData("Bottom")]
+        public void Overlay_ParkedAtAnyEdge_IsAtTheSamePlaceAfterARestart(string edgeName)
+        {
+            var edge = Enum.Parse<ScreenEdge>(edgeName);
+            Point parked = default;
+            WithOverlay(
+                s =>
+                {
+                    int size = 128 * Monitors.GetDpi(Screen.PrimaryScreen!, 96) / 96;
+                    parked = OverlayPlacement.Parked(new Rectangle(Area.Left + 250, Area.Top + 150, size, size), edge, Area);
+                    (s.OverlayX, s.OverlayY) = (parked.X, parked.Y);
+                },
+                (overlay, settings) =>
+                {
+                    Assert.Equal(parked, overlay.Location);
+                    Assert.Equal(parked, new Point(settings.OverlayX, settings.OverlayY));
+                });
+        }
+
+        [Fact]
+        public void Overlay_WithoutItsMonitor_ShowsUpElsewhere_ButKeepsItsStoredPlace()
+        {
+            WithOverlay(
+                s => (s.OverlayMonitorId, s.OverlayMonitorIndex, s.OverlayX, s.OverlayY) = ("NOT CONNECTED", 7, 9000, 300),
+                (overlay, settings) =>
+                {
+                    Assert.True(OverlayPlacement.IsReachable(overlay.Bounds, Area));
+
+                    overlay.ApplyScale(150); // saves the settings, but not this place
+
+                    Assert.Equal(("NOT CONNECTED", 7, 9000, 300),
+                        (settings.OverlayMonitorId, settings.OverlayMonitorIndex, settings.OverlayX, settings.OverlayY));
+
+                    // Asking for a place on this monitor is a decision and is stored
+                    overlay.MoveToDefaultPosition();
+                    Assert.Equal(Monitors.GetId(Screen.PrimaryScreen!), settings.OverlayMonitorId);
+                    Assert.Equal(overlay.Location, new Point(settings.OverlayX, settings.OverlayY));
+                });
+        }
+
+        [Fact]
+        public void Overlay_ScalesAtItsEdge_AndAroundItsCenter()
+        {
+            WithOverlay(_ => { }, (overlay, _) =>
+            {
+                int middle = overlay.Top + overlay.Height / 2;
+                overlay.ApplyScale(200);
+                Assert.Equal(Area.Right - (int)(overlay.Width * 0.3), overlay.Left);
+                Assert.InRange(overlay.Top + overlay.Height / 2, middle - 1, middle + 1);
+            });
+            WithOverlay(s => (s.OverlayX, s.OverlayY) = (Area.Left + 300, Area.Top + 200), (overlay, _) =>
+            {
+                var center = new Point(overlay.Left + overlay.Width / 2, overlay.Top + overlay.Height / 2);
+                overlay.ApplyScale(50);
+                Assert.InRange(overlay.Left + overlay.Width / 2, center.X - 1, center.X + 1);
+                Assert.InRange(overlay.Top + overlay.Height / 2, center.Y - 1, center.Y + 1);
+            });
+        }
+    }
+}

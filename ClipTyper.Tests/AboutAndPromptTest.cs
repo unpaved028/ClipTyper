@@ -57,14 +57,16 @@ namespace ClipTyper.Tests
             Assert.Equal(string.Empty, UpdateChecker.FormatReleaseNotes(body));
         }
 
-        [Fact]
-        public void AboutForm_CachedUpdate_ShowsFormattedNotesAndUpgradeAction()
+        [Theory]
+        [InlineData("choco upgrade cliptyper")]
+        [InlineData(null)]
+        public void AboutForm_CachedUpdate_ShowsFormattedNotesAndUpgradeAction(string? updateCommand)
         {
             var update = new UpdateChecker.UpdateCheckResult(true, "1.7.0", "1.8.0", "https://example.invalid/release", V170Body);
 
             RunOnSta(() =>
             {
-                using var form = new AboutForm("Ctrl + Alt + V", overlayActive: false, update);
+                using var form = new AboutForm("Ctrl + Alt + V", overlayActive: false, update, updateCommand);
                 form.Opacity = 0;
                 form.ShowInTaskbar = false;
                 form.StartPosition = FormStartPosition.Manual;
@@ -79,11 +81,42 @@ namespace ClipTyper.Tests
                 Assert.StartsWith("What's new in v1.7.0", notes.Text, StringComparison.Ordinal);
                 Assert.DoesNotContain("##", notes.Text, StringComparison.Ordinal);
 
-                bool wingetVisible = all.OfType<Label>().Any(l => l.Visible && l.Text.StartsWith("winget upgrade", StringComparison.Ordinal));
-                bool downloadVisible = all.OfType<LinkLabel>().Any(l => l.Visible && l.Text.StartsWith("Download latest release", StringComparison.Ordinal));
-                Assert.Equal(!SettingsManager.IsPortable, wingetVisible);
-                Assert.Equal(SettingsManager.IsPortable, downloadVisible);
+                Assert.Equal(updateCommand != null, all.OfType<Label>().Any(l => l.Visible && l.Text == updateCommand));
+                Assert.Equal(updateCommand != null, all.OfType<Button>().Any(b => b.Visible && b.Text == "Copy"));
+                Assert.Equal(updateCommand == null, all.OfType<LinkLabel>().Any(l => l.Visible && l.Text.StartsWith("Download latest release", StringComparison.Ordinal)));
             });
+        }
+
+        // ── How this copy is updated ────────────────────────────────
+
+        [Theory]
+        // Setup, started by hand, by WinGet or by Chocolatey
+        [InlineData(@"C:\Users\a\AppData\Local\Programs\ClipTyper\ClipTyper.exe", false, true, null, "winget upgrade unpaved028.ClipTyper")]
+        [InlineData(@"C:\Users\a\AppData\Local\Programs\ClipTyper\ClipTyper.exe", false, true, @"C:\ProgramData\chocolatey", "choco upgrade cliptyper")]
+        [InlineData(@"C:\Users\a\AppData\Local\Programs\ClipTyper\ClipTyper.exe", false, true, @"D:\OtherChoco", "winget upgrade unpaved028.ClipTyper")]
+        // Scoop
+        [InlineData(@"C:\Users\a\scoop\apps\cliptyper\current\ClipTyper-Portable.exe", true, false, null, "scoop update cliptyper")]
+        [InlineData(@"D:\Scoop\apps\cliptyper\1.8.1\ClipTyper-Portable.exe", true, false, null, "scoop update cliptyper")]
+        // Downloaded by hand
+        [InlineData(@"D:\Apps\ClipTyper\new\ClipTyper-Portable.exe", true, false, @"C:\ProgramData\chocolatey", null)]
+        [InlineData(@"D:\Tools\current\ClipTyper-Portable.exe", true, false, null, null)]
+        [InlineData(@"C:\Users\a\Downloads\ClipTyper.exe", false, false, @"C:\ProgramData\chocolatey", null)]
+        [InlineData(@"C:\ClipTyper-Portable.exe", true, false, null, null)]
+        public void UpdateCommand_FitsTheWayClipTyperWasInstalled(
+            string exePath, bool isPortable, bool isSetupCopy, string? chocolateyFolder, string? expected)
+        {
+            string[] files =
+            {
+                @"C:\Users\a\scoop\apps\cliptyper\current\scoop-install.json",
+                @"D:\Scoop\apps\cliptyper\1.8.1\install.json", // older Scoop
+                @"D:\Tools\current\install.json"
+            };
+
+            var channel = UpdateChannels.Detect(exePath, isPortable, isSetupCopy, chocolateyFolder,
+                fileExists: files.Contains,
+                folderExists: folder => folder == @"C:\ProgramData\chocolatey\lib\cliptyper");
+
+            Assert.Equal(expected, UpdateChannels.GetCommand(channel));
         }
 
         [Fact]

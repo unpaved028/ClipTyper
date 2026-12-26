@@ -22,6 +22,7 @@ namespace ClipTyper
         private AboutForm? _openAboutForm;
         private Action? _balloonClickAction;
         private readonly TypingService _typingService;
+        private bool _exiting;
         private const int HotkeyId = 1;
         private const int OverlayToggleHotkeyId = 2;
 
@@ -30,14 +31,14 @@ namespace ClipTyper
         {
             public event Action? HotkeyPressed;
             public event Action? OverlayToggleHotkeyPressed;
+            public event Action? ShowSettingsRequested;
             public event Action? CloseRequested;
-
-            private const int WM_CLOSE = 0x0010;
-            private const int WM_QUERYENDSESSION = 0x0011;
-            private const int WM_ENDSESSION = 0x0016;
+            private readonly Action _raiseCloseRequested;
 
             public HotkeyForm()
             {
+                _raiseCloseRequested = () => CloseRequested?.Invoke();
+                this.Text = SingleInstance.MessageWindowTitle; // a second start finds the window by this title
                 this.FormBorderStyle = FormBorderStyle.None;
                 this.ShowInTaskbar = false;
                 this.Load += (s, e) => { this.Size = new Size(0, 0); };
@@ -57,9 +58,13 @@ namespace ClipTyper
                         OverlayToggleHotkeyPressed?.Invoke();
                     }
                 }
-                else if (m.Msg == WM_CLOSE || m.Msg == WM_QUERYENDSESSION || m.Msg == WM_ENDSESSION)
+                else if (m.Msg == SingleInstance.ShowSettingsMessage && m.Msg != 0)
                 {
-                    CloseRequested?.Invoke();
+                    ShowSettingsRequested?.Invoke();
+                }
+                else if (ShutdownMessages.Handle(ref m, _raiseCloseRequested))
+                {
+                    return;
                 }
                 base.WndProc(ref m);
             }
@@ -95,15 +100,15 @@ namespace ClipTyper
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
             }
 
-            // Load persisted settings and apply the appearance before any window is created
-            SettingsManager.Load();
+            // Apply the appearance before any window is created (Program has loaded the settings)
             var settings = SettingsManager.Current;
             Theme.Apply(settings.Theme);
 
             _hiddenForm = new HotkeyForm();
             _hiddenForm.HotkeyPressed += OnHotkeyPressed;
             _hiddenForm.OverlayToggleHotkeyPressed += OnOverlayToggleHotkeyPressed;
-            _hiddenForm.CloseRequested += () => OnExit(this, EventArgs.Empty);
+            _hiddenForm.ShowSettingsRequested += () => RunOnUiThread(() => OnSettings(this, EventArgs.Empty));
+            _hiddenForm.CloseRequested += RequestExit;
 
             var handle = _hiddenForm.Handle;
 
@@ -221,13 +226,6 @@ namespace ClipTyper
                 ShowOverlay();
             }
 
-            // Winget/installed mode: ensure Start Menu shortcut + autostart
-            if (!SettingsManager.IsPortable)
-            {
-                InstallHelper.EnsureShortcut();
-                InstallHelper.SetAutoStart(settings.AutoStartEnabled);
-            }
-
             // TD-77: Warn if portable mode directory is read-only and falling back to LocalAppData
             if (SettingsManager.IsPortableFallbackToAppData)
             {
@@ -240,10 +238,72 @@ namespace ClipTyper
                 startupWarningShown = true;
             }
 
-            ShowStartupNotice(startupWarningShown);
+            var notice = TakeStartupNotice();
+
+            // Start menu shortcut and autostart; the plain ClipTyper.exe asks before it adds them
+            var entries = InstallHelper.DecideStartupEntries(settings);
+            if (entries.AskFirst)
+            {
+                // ClipTyper is ready to use while the question is open
+                RunOnUiThread(() =>
+                {
+                    AskForStartupEntries();
+                    if (!startupWarningShown) ShowStartupNotice(notice);
+                });
+            }
+            else
+            {
+                InstallHelper.Apply(entries);
+                if (entries.Shortcut && settings.StartupEntriesAllowed == null && !InstallHelper.IsSetupCopy)
+                {
+                    // Added by a version that did not ask: counts as a yes from now on
+                    settings.StartupEntriesAllowed = true;
+                    SettingsManager.Save();
+                }
+                if (!startupWarningShown) ShowStartupNotice(notice);
+            }
 
             // Check for updates in background (24h throttled)
             RunStartupUpdateCheck();
+        }
+
+        /// <summary>
+        /// Asks once whether the plain ClipTyper.exe may add its Start menu shortcut and autostart.
+        /// </summary>
+        private void AskForStartupEntries()
+        {
+            bool allowed = Dialogs.Confirm(null, InstallHelper.StartupQuestion());
+            if (_exiting)
+            {
+                return; // closed together with ClipTyper, not answered: ask again next time
+            }
+
+            var settings = SettingsManager.Current;
+            settings.StartupEntriesAllowed = allowed;
+            settings.AutoStartEnabled = allowed;
+            SettingsManager.Save();
+            if (allowed)
+            {
+                InstallHelper.Apply(new StartupEntries(AskFirst: false, Shortcut: true, AutoStart: true));
+            }
+        }
+
+        /// <summary>
+        /// Runs the action on the UI thread after the current message; does nothing once ClipTyper is closing.
+        /// </summary>
+        private void RunOnUiThread(Action action)
+        {
+            try
+            {
+                _hiddenForm.BeginInvoke(() =>
+                {
+                    if (!_exiting) action();
+                });
+            }
+            catch (InvalidOperationException)
+            {
+                // The window is gone: ClipTyper is closing
+            }
         }
 
         /// <summary>
@@ -256,10 +316,10 @@ namespace ClipTyper
         }
 
         /// <summary>
-        /// Welcome after the first start, "what's new" after updating to a new minor version.
-        /// Skipped when a startup warning (hotkey taken, read-only folder) is already showing.
+        /// The notice this start is for. The version is stored at once: if ClipTyper ends before the notice
+        /// is shown, the next start must not take the first one for an update.
         /// </summary>
-        private void ShowStartupNotice(bool startupWarningShown)
+        private static StartupNotice TakeStartupNotice()
         {
             var settings = SettingsManager.Current;
             string currentVersion = UpdateChecker.GetCurrentVersion();
@@ -270,12 +330,18 @@ namespace ClipTyper
                 settings.LastRunVersion = currentVersion;
                 SettingsManager.Save();
             }
+            return notice;
+        }
 
-            if (startupWarningShown)
-            {
-                return;
-            }
+        /// <summary>
+        /// Welcome after the first start, "what's new" after updating to a new minor version.
+        /// Not used when a startup warning (hotkey taken, read-only folder) is already showing.
+        /// </summary>
+        private void ShowStartupNotice(StartupNotice notice)
+        {
+            if (_exiting) return;
 
+            string currentVersion = UpdateChecker.GetCurrentVersion();
             if (notice == StartupNotice.Welcome)
             {
                 string hotkey = SettingsForm.FormatHotkey(_hotkey.CurrentModifier, _hotkey.CurrentKey);
@@ -338,20 +404,17 @@ namespace ClipTyper
                     return; // offline or GitHub unreachable: try again on next start
                 }
 
-                settings.LastUpdateCheckUtc = DateTime.UtcNow;
-                SettingsManager.Save();
-
-                if (result.IsUpdateAvailable)
+                // Back on the UI thread: settings are only changed there
+                RunOnUiThread(() =>
                 {
-                    if (_hiddenForm.InvokeRequired)
-                    {
-                        _hiddenForm.BeginInvoke(new Action(() => NotifyUpdateAvailable(result)));
-                    }
-                    else
+                    SettingsManager.Current.LastUpdateCheckUtc = DateTime.UtcNow;
+                    SettingsManager.Save();
+
+                    if (result.IsUpdateAvailable)
                     {
                         NotifyUpdateAvailable(result);
                     }
-                }
+                });
             });
         }
 
@@ -440,6 +503,7 @@ namespace ClipTyper
                 },
                 isTypingQuery: () => _typingService.IsTyping);
 
+            _overlay.CloseRequested += RequestExit;
             _overlay.OverlayHidden += () =>
             {
                 var settings = SettingsManager.Current;
@@ -466,14 +530,16 @@ namespace ClipTyper
         private void HideOverlay()
         {
             if (_overlay == null) return;
-            // Dispose only: Close() sends WM_CLOSE, which OverlayForm treats as an
-            // external shutdown request and answers with Application.Exit().
+            // Dispose only: Close() sends WM_CLOSE, which means that somebody else wants
+            // ClipTyper to end (see ShutdownMessages).
             _overlay.Dispose();
             _overlay = null;
         }
 
         private void OnOverlayToggleHotkeyPressed()
         {
+            if (IsBeingRecorded(_overlayToggleHotkey)) return;
+
             var settings = SettingsManager.Current;
             settings.OverlayEnabled = !settings.OverlayEnabled;
             SettingsManager.Save();
@@ -490,8 +556,15 @@ namespace ClipTyper
 
         // ── Hotkey Handler ──────────────────────────────────────────
 
+        /// <summary>
+        /// While the Settings dialog waits for a shortcut, ClipTyper's own shortcuts are input for it.
+        /// </summary>
+        private bool IsBeingRecorded(GlobalHotkey? hotkey) =>
+            hotkey != null && _openSettingsForm?.RecordRegisteredShortcut(hotkey.CurrentModifier, hotkey.CurrentKey) == true;
+
         private void OnHotkeyPressed()
         {
+            if (IsBeingRecorded(_hotkey)) return;
             _ = _typingService.TriggerClipTypeAsync();
         }
 
@@ -509,6 +582,7 @@ namespace ClipTyper
 
             using var form = new SettingsForm();
             _openSettingsForm = form;
+            form.Shown += (_, _) => form.Activate(); // also when a second start asked for it
 
             Action<int> liveScaleHandler = (scale) =>
             {
@@ -591,23 +665,20 @@ namespace ClipTyper
                     _overlayToggleHotkey = null;
                 }
 
-                // Copy positions if not reset
-                if (resetPosition)
-                {
-                    updatedSettings.OverlayX = -1;
-                    updatedSettings.OverlayY = -1;
-                }
-                else
-                {
-                    updatedSettings.OverlayX = current.OverlayX;
-                    updatedSettings.OverlayY = current.OverlayY;
-                    updatedSettings.OverlayPositionDpiAware = current.OverlayPositionDpiAware;
-                }
-
                 bool themeChanged = updatedSettings.Theme != current.Theme;
+                bool autoStartChanged = updatedSettings.AutoStartEnabled != current.AutoStartEnabled;
+                bool monitorChanged = updatedSettings.OverlayMonitorIndex != current.OverlayMonitorIndex ||
+                                      updatedSettings.OverlayMonitorId != current.OverlayMonitorId;
 
-                // TD-39: Save all updated settings via single Replace method
-                SettingsManager.Replace(updatedSettings);
+                // A hidden overlay cannot move along to another monitor: it starts at the default place there
+                if (resetPosition || (monitorChanged && _overlay == null))
+                {
+                    current.OverlayX = -1;
+                    current.OverlayY = -1;
+                }
+
+                // TD-39: one save for everything the dialog edits; the rest may have changed meanwhile
+                SettingsManager.ReplaceDialogFields(updatedSettings);
 
                 if (themeChanged)
                 {
@@ -620,7 +691,10 @@ namespace ClipTyper
                     if (_overlay != null)
                     {
                         _overlay.ApplyScale(updatedSettings.OverlayScalePercent);
-                        _overlay.MoveToMonitor(updatedSettings.OverlayMonitorIndex);
+                        if (monitorChanged)
+                        {
+                            _overlay.MoveToMonitor(updatedSettings.OverlayMonitorIndex);
+                        }
                         if (resetPosition)
                         {
                             _overlay.MoveToDefaultPosition();
@@ -643,8 +717,8 @@ namespace ClipTyper
                     _overlay.TopMost = true;
                 }
 
-                // Winget/installed mode: update autostart
-                if (!SettingsManager.IsPortable)
+                // Only on a change: the entry can belong to an installed ClipTyper while this is another copy
+                if (autoStartChanged && !SettingsManager.IsPortable)
                 {
                     InstallHelper.SetAutoStart(updatedSettings.AutoStartEnabled);
                 }
@@ -689,7 +763,7 @@ namespace ClipTyper
                 return;
             }
 
-            using var aboutForm = new AboutForm(hotkeyText, overlayActive, _cachedUpdateResult);
+            using var aboutForm = new AboutForm(hotkeyText, overlayActive, _cachedUpdateResult, UpdateChannels.GetCommand(UpdateChannels.Detect()));
             aboutForm.UpdateAvailable += NotifyUpdateAvailable;
             _openAboutForm = aboutForm;
             try
@@ -704,8 +778,24 @@ namespace ClipTyper
 
         // ── Shutdown ────────────────────────────────────────────────
 
+        /// <summary>
+        /// Windows, Setup or another program asks ClipTyper to end. This arrives inside a window
+        /// procedure, so the windows are closed after it has returned. Typing stops right away: Windows
+        /// may end the process as soon as it has its answer, and no key must stay pressed.
+        /// </summary>
+        private void RequestExit()
+        {
+            _typingService?.Dispose();
+            RunOnUiThread(() => OnExit(this, EventArgs.Empty));
+        }
+
         private void OnExit(object? sender, EventArgs e)
         {
+            if (_exiting) return;
+            _exiting = true;
+
+            _typingService.Dispose();
+            Dialogs.CloseAll();
             _trayIcon.Visible = false;
             _badgedTrayIcon?.Dispose();
             _trayIcon.Dispose();
@@ -714,7 +804,6 @@ namespace ClipTyper
             _overlay = null;
             _hotkey.Dispose();
             _overlayToggleHotkey?.Dispose();
-            _typingService.Dispose();
             _hiddenForm.Dispose();
             Application.Exit();
         }
