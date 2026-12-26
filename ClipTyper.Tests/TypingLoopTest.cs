@@ -51,7 +51,14 @@ namespace ClipTyper.Tests
             OnTime?.Invoke(TickCount);
         }
 
-        public bool IsKeyDown(int vk) => KeysDown.Contains(vk);
+        /// <summary>Like Windows: Shift, Ctrl and Alt are also down when the left or the right one is.</summary>
+        public bool IsKeyDown(int vk) => KeysDown.Contains(vk) || vk switch
+        {
+            0x10 => KeysDown.Contains(0xA0) || KeysDown.Contains(0xA1),
+            0x11 => KeysDown.Contains(0xA2) || KeysDown.Contains(0xA3),
+            0x12 => KeysDown.Contains(0xA4) || KeysDown.Contains(0xA5),
+            _ => false
+        };
 
         public bool IsAbortKeyPressed() => AbortKey(Sent.Count);
 
@@ -286,13 +293,146 @@ namespace ClipTyper.Tests
         public void KeyHeldForever_IsNotWaitedForForever_AndModifiersAreReleased()
         {
             var input = new FakeInputBackend();
-            input.KeysDown.UnionWith(new[] { 0x11, 0x12, 0x56 });
+            input.KeysDown.UnionWith(new[] { 0xA2, 0xA4, 0x56 });
 
             var result = KeyboardSimulator.SendText(input, "a", targetHWnd: FakeInputBackend.Target);
 
             Assert.Equal(TypeResult.Completed, result);
-            Assert.StartsWith("-11/00 -12/00 ", input.Script, StringComparison.Ordinal);
+            Assert.StartsWith("-A2/1D -A4/38 ", input.Script, StringComparison.Ordinal);
             Assert.InRange(input.TickCount, 1500, 1700);
+        }
+
+        [Theory]
+        [InlineData(0xA0, "-A0/2A")]    // left Shift
+        [InlineData(0xA1, "-A1/36")]    // right Shift
+        [InlineData(0xA2, "-A2/1D")]    // left Ctrl
+        [InlineData(0xA3, "-A3/1De")]   // right Ctrl
+        [InlineData(0xA4, "-A4/38")]    // left Alt
+        [InlineData(0xA5, "-A5/38e")]   // AltGr
+        [InlineData(0x5B, "-5B/5Be")]   // left Windows key
+        [InlineData(0x5C, "-5C/5Ce")]   // right Windows key
+        public void StuckModifier_IsReleasedAsTheKeyItIs(int vk, string expected)
+        {
+            var input = new FakeInputBackend();
+            input.KeysDown.Add(vk);
+
+            var result = KeyboardSimulator.SendText(input, "a", targetHWnd: FakeInputBackend.Target);
+
+            Assert.Equal(TypeResult.Completed, result);
+            Assert.Equal($"{expected} +U+0061 -U+0061", input.Script);
+        }
+
+        [Theory]
+        [InlineData(0x10)] // Shift: capitals, Shift+Tab
+        [InlineData(0x11)] // Ctrl: Ctrl+C, Ctrl+Enter
+        [InlineData(0x12)] // Alt: menus
+        [InlineData(0x5B)] // Windows key: Start menu
+        public void ModifierPressedWhileTyping_PausesUntilItIsReleased(int vk)
+        {
+            var input = new FakeInputBackend();
+            long releaseAt = long.MaxValue;
+            input.OnTime = now =>
+            {
+                if (input.Sent.Count == 2 && releaseAt == long.MaxValue)
+                {
+                    input.KeysDown.Add(vk); // in the pause after the first character
+                    releaseAt = now + 2000;
+                }
+                if (now >= releaseAt) input.KeysDown.Remove(vk);
+            };
+
+            var result = KeyboardSimulator.SendText(input, "ab", targetHWnd: FakeInputBackend.Target);
+
+            Assert.Equal(TypeResult.Completed, result);
+            Assert.Equal("+U+0061 -U+0061 +U+0062 -U+0062", input.Script); // the key itself is not touched
+            Assert.InRange(input.TickCount, 2000, 2300);
+        }
+
+        [Fact]
+        public void ModifierHeldForever_StopsWithItsOwnResult()
+        {
+            var input = new FakeInputBackend();
+            input.OnTime = _ => { if (input.Sent.Count >= 2) input.KeysDown.Add(0x11); };
+
+            var result = KeyboardSimulator.SendText(input, "ab", targetHWnd: FakeInputBackend.Target);
+
+            Assert.Equal(TypeResult.ModifierHeld, result);
+            Assert.Equal("+U+0061 -U+0061", input.Script);
+            Assert.InRange(input.TickCount, 5000, 5300);
+        }
+
+        [Fact]
+        public void SwitchingTheWindowWithAltTab_LeavesAltAlone()
+        {
+            var input = new FakeInputBackend();
+            input.OnTime = _ =>
+            {
+                if (input.Sent.Count < 2) return;
+                input.KeysDown.Add(0xA4);
+                input.Foreground = new IntPtr(99); // the task switcher
+            };
+
+            var result = KeyboardSimulator.SendText(input, "ab", targetHWnd: FakeInputBackend.Target);
+
+            Assert.Equal(TypeResult.FocusLost, result);
+            Assert.Equal("+U+0061 -U+0061", input.Script); // releasing Alt would end the choice of a window
+        }
+
+        [Fact]
+        public void EscapeWhileTheHotkeyIsHeld_StopsBeforeAnything()
+        {
+            var input = new FakeInputBackend { CapsLock = true, AbortKey = _ => true };
+            input.KeysDown.UnionWith(new[] { 0xA2, 0xA4, 0x56 });
+
+            var result = KeyboardSimulator.SendText(input, "a", targetHWnd: FakeInputBackend.Target, vkLayout: German());
+
+            Assert.Equal(TypeResult.AbortedByEscape, result);
+            Assert.Empty(input.Sent);
+        }
+
+        [Fact]
+        public void LosingTheFocusWhileTheHotkeyIsHeld_TouchesNoKeyOfTheOtherWindow()
+        {
+            var input = new FakeInputBackend { CapsLock = true };
+            input.KeysDown.UnionWith(new[] { 0xA2, 0xA4, 0x56 });
+            input.OnTime = _ => input.Foreground = new IntPtr(99);
+
+            var result = KeyboardSimulator.SendText(input, "a", targetHWnd: FakeInputBackend.Target, vkLayout: German());
+
+            Assert.Equal(TypeResult.FocusLost, result);
+            Assert.Empty(input.Sent);
+        }
+
+        // ── The single key between username and password ────────────
+
+        [Fact]
+        public void VirtualKey_IsSentToTheTarget()
+        {
+            var input = new FakeInputBackend();
+
+            Assert.Equal(TypeResult.Completed, KeyboardSimulator.SendVirtualKey(input, 0x09, false, FakeInputBackend.Target));
+            Assert.Equal(TypeResult.Completed, KeyboardSimulator.SendVirtualKey(input, 0x0D, true, FakeInputBackend.Target));
+
+            Assert.Equal($"{TabKey} +10/2A {EnterKey} -10/2A", input.Script);
+        }
+
+        [Fact]
+        public void VirtualKey_IsNotSentWhenTypingHasToStop()
+        {
+            var escape = new FakeInputBackend { AbortKey = _ => true };
+            var otherWindow = new FakeInputBackend { Foreground = new IntPtr(99) };
+            var heldKey = new FakeInputBackend();
+            heldKey.KeysDown.Add(0xA0); // Shift+Tab would go back to the field before
+            var blocked = new FakeInputBackend { Accept = _ => false };
+
+            Assert.Equal(TypeResult.AbortedByEscape, KeyboardSimulator.SendVirtualKey(escape, 0x09, false, FakeInputBackend.Target));
+            Assert.Equal(TypeResult.FocusLost, KeyboardSimulator.SendVirtualKey(otherWindow, 0x09, false, FakeInputBackend.Target));
+            Assert.Equal(TypeResult.ModifierHeld, KeyboardSimulator.SendVirtualKey(heldKey, 0x09, false, FakeInputBackend.Target));
+            Assert.Equal(TypeResult.InputBlocked, KeyboardSimulator.SendVirtualKey(blocked, 0x09, false, FakeInputBackend.Target));
+            Assert.Equal(TypeResult.AbortedByEscape,
+                KeyboardSimulator.SendVirtualKey(new FakeInputBackend(), 0x09, false, FakeInputBackend.Target, isCancelRequested: () => true));
+
+            Assert.All(new[] { escape, otherWindow, heldKey, blocked }, input => Assert.Empty(input.Sent));
         }
 
         [Fact]
@@ -309,11 +449,12 @@ namespace ClipTyper.Tests
         [Fact]
         public void CapsLock_IsRestoredAfterAnAbort()
         {
-            var input = new FakeInputBackend { CapsLock = true, AbortKey = _ => true };
+            var input = new FakeInputBackend { CapsLock = true, AbortKey = sent => sent >= 4 }; // after Caps Lock and "a"
 
             var result = KeyboardSimulator.SendText(input, "abc", targetHWnd: FakeInputBackend.Target, vkLayout: German());
 
             Assert.Equal(TypeResult.AbortedByEscape, result);
+            Assert.Equal($"{CapsLockKey} +41/10 -41/10 {CapsLockKey}", input.Script);
             Assert.True(input.CapsLock);
         }
 

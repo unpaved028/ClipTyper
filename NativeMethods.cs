@@ -60,9 +60,9 @@ namespace ClipTyper
         internal static extern uint GetCurrentThreadId();
 
         /// <summary>
-        /// Reliably sets the foreground window by first attaching to the
-        /// target window's input thread. This works around the Windows
-        /// restriction that prevents background processes from stealing focus.
+        /// Brings a window to the front. Windows only allows this to the program that received the last
+        /// input. Here that is ClipTyper: the user has just clicked on the overlay or answered a
+        /// question. It can still fail, so the active window is checked before every key.
         /// </summary>
         public static bool ForceForegroundWindow(IntPtr hWnd)
         {
@@ -93,6 +93,15 @@ namespace ClipTyper
         {
             int preference = DWMWCP_ROUNDSMALL;
             _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+        }
+
+        /// <summary>
+        /// True when the window belongs to this ClipTyper: Settings, About, a question, a menu.
+        /// </summary>
+        public static bool IsOwnWindow(IntPtr hWnd)
+        {
+            _ = GetWindowThreadProcessId(hWnd, out uint processId);
+            return processId == Environment.ProcessId;
         }
 
         /// <summary>

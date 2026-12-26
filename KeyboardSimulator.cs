@@ -12,7 +12,10 @@ namespace ClipTyper
         Completed,
         FocusLost,
         AbortedByEscape,
-        InputBlocked
+        InputBlocked,
+
+        /// <summary>The user held Ctrl, Alt, Shift or the Windows key for too long.</summary>
+        ModifierHeld
     }
 
     public static class KeyboardSimulator
@@ -72,18 +75,28 @@ namespace ClipTyper
         private const ushort VK_SPACE    = 0x20;
         private const ushort VK_LWIN     = 0x5B;
         private const ushort VK_RWIN     = 0x5C;
+        private const ushort VK_LSHIFT   = 0xA0;
+        private const ushort VK_RSHIFT   = 0xA1;
+        private const ushort VK_LCONTROL = 0xA2;
+        private const ushort VK_RCONTROL = 0xA3;
+        private const ushort VK_LMENU    = 0xA4;
+        private const ushort VK_RMENU    = 0xA5;  // AltGr
 
         // Scan codes of the keys that are at the same place on every layout
         private const ushort SC_TAB      = 0x0F;
         private const ushort SC_RETURN   = 0x1C;
         private const ushort SC_LSHIFT   = 0x2A;
-        private const ushort SC_LCONTROL = 0x1D;
+        private const ushort SC_RSHIFT   = 0x36;
+        private const ushort SC_CONTROL  = 0x1D;  // Right Ctrl with the extended flag
         private const ushort SC_ALT      = 0x38;  // Right Alt (AltGr) with the extended flag
         private const ushort SC_SPACE    = 0x39;
         private const ushort SC_CAPITAL  = 0x3A;
+        private const ushort SC_LWIN     = 0x5B;
+        private const ushort SC_RWIN     = 0x5C;
 
         private const uint MAPVK_VK_TO_VSC = 0;
         private const int KeyReleaseTimeoutMs = 1500;
+        private const int ModifierTimeoutMs = 5000;
 
         // Pauses inside one keystroke
         private const int KeyDownMs = 5;
@@ -102,27 +115,60 @@ namespace ClipTyper
         internal readonly record struct TextStep(int EndIndex, IReadOnlyList<KeyStep> Keys);
 
         /// <summary>
-        /// Sanitizes text by removing non-printable control characters, BOM, zero-width spaces, etc.
+        /// Removes characters that nobody sees, but that make a password or a command wrong.
         /// </summary>
         public static string SanitizeText(string input)
         {
             if (string.IsNullOrEmpty(input)) return string.Empty;
 
             StringBuilder sb = new StringBuilder(input.Length);
-            foreach (char c in input)
+            bool inFlag = false;
+            for (int i = 0; i < input.Length; i++)
             {
-                // Filter out BOM, zero-width spaces, null bytes, soft hyphens, directional marks
-                if (c == '\uFEFF' || c == '\u200B' || c == '\u2060' || c == '\0' || c == '\u00AD' || c == '\u200E' || c == '\u200F')
-                    continue;
+                char c = input[i];
+                if (IsInvisible(c)) continue;
 
-                // Bidirectional embeddings, overrides and isolates make text look different from what is typed
-                if ((c >= '\u202A' && c <= '\u202E') || (c >= '\u2066' && c <= '\u2069'))
+                // Tag characters (U+E0000 to U+E007F) repeat ASCII invisibly. They only have a meaning
+                // behind the black flag: England, Scotland, Wales.
+                if (c == '\uDB40' && i + 1 < input.Length && input[i + 1] is >= '\uDC00' and <= '\uDC7F')
+                {
+                    if (inFlag) sb.Append(input, i, 2);
+                    i++;
                     continue;
+                }
 
                 sb.Append(c);
+                inFlag = c == '\uDFF4' && i > 0 && input[i - 1] == '\uD83C';
             }
             return sb.ToString();
         }
+
+        /// <summary>
+        /// Not in the list: joiners (U+200C, U+200D) and variation selectors, which emoji and several
+        /// scripts need.
+        /// </summary>
+        private static bool IsInvisible(char c) => c switch
+        {
+            '\0' or '\u00AD' => true,                 // null, soft hyphen
+            '\uFEFF' or '\u200B' or '\u2060' => true,  // byte order mark, zero-width space, word joiner
+            '\u061C' or '\u200E' or '\u200F' => true,  // directional marks
+            >= '\u202A' and <= '\u202E' => true,      // bidirectional embeddings, overrides and
+            >= '\u2066' and <= '\u2069' => true,      // isolates: text looks different from what is typed
+            '\u180E' => true,                         // Mongolian vowel separator
+            >= '\u2061' and <= '\u2064' => true,      // invisible mathematical operators
+            >= '\u206A' and <= '\u206F' => true,      // deprecated format characters
+            >= '\uFFF9' and <= '\uFFFB' => true,      // interlinear annotations
+            _ => false
+        };
+
+        /// <summary>
+        /// Turns the rare line breaks into normal ones: vertical tab (Shift+Enter in Word), form feed,
+        /// next line, line separator and paragraph separator. The length stays the same.
+        /// </summary>
+        public static string NormalizeLineBreaks(string text) =>
+            text.IndexOfAny(RareLineBreaks) < 0 ? text : string.Join('\n', text.Split(RareLineBreaks));
+
+        private static readonly char[] RareLineBreaks = { '\v', '\f', '\u0085', '\u2028', '\u2029' };
 
         /// <summary>
         /// True when Escape is down or was pressed since the last call. The second part matters:
@@ -131,11 +177,18 @@ namespace ClipTyper
         public static bool IsAbortKeyPressed() => WindowsInputBackend.Instance.IsAbortKeyPressed();
 
         /// <summary>
-        /// Sends a standalone virtual key press (e.g. Tab, Enter, or Shift+Enter).
-        /// Returns false when Windows did not accept it.
+        /// Presses one key (e.g. Tab, Enter, or Shift+Enter) under the same conditions as a character
+        /// of a text.
         /// </summary>
-        public static bool SendVirtualKey(ushort vk, bool shift = false) =>
-            SendSteps(WindowsInputBackend.Instance, BuildVirtualKeySteps(vk, shift));
+        public static TypeResult SendVirtualKey(ushort vk, bool shift, IntPtr targetHWnd, Func<bool>? isCancelRequested = null) =>
+            SendVirtualKey(WindowsInputBackend.Instance, vk, shift, targetHWnd, isCancelRequested);
+
+        internal static TypeResult SendVirtualKey(
+            IInputBackend input, ushort vk, bool shift, IntPtr targetHWnd, Func<bool>? isCancelRequested = null)
+        {
+            if (WaitBeforeKey(input, targetHWnd, isCancelRequested) is TypeResult stopped) return stopped;
+            return SendSteps(input, BuildVirtualKeySteps(vk, shift)) ? TypeResult.Completed : TypeResult.InputBlocked;
+        }
 
         /// <summary>
         /// Simulates typing text into the target window.
@@ -183,7 +236,7 @@ namespace ClipTyper
             // Without a known target window there is nothing the focus check could compare against
             if (targetHWnd == IntPtr.Zero) return TypeResult.FocusLost;
 
-            WaitForKeysReleased(input, KeyReleaseTimeoutMs, isCancelRequested);
+            if (WaitForKeysReleased(input, targetHWnd, isCancelRequested) is TypeResult stoppedAtStart) return stoppedAtStart;
             ReleaseModifiers(input);
             input.Sleep(50); // Let OS process key releases
 
@@ -192,6 +245,7 @@ namespace ClipTyper
             bool capsLockTurnedOff = false;
             if (vkLayout != null && input.IsCapsLockOn(targetHWnd))
             {
+                if (WaitBeforeKey(input, targetHWnd, isCancelRequested) is TypeResult stoppedBeforeCapsLock) return stoppedBeforeCapsLock;
                 if (!ToggleCapsLock(input)) return TypeResult.InputBlocked;
                 capsLockTurnedOff = true;
             }
@@ -200,21 +254,9 @@ namespace ClipTyper
             {
                 foreach (var step in BuildTextSteps(text, vkLayout, newlineMode))
                 {
-                    // 1. Emergency Abort via Escape
-                    if (input.IsAbortKeyPressed() || isCancelRequested?.Invoke() == true)
-                    {
-                        ReleaseModifiers(input);
-                        return TypeResult.AbortedByEscape;
-                    }
+                    if (WaitBeforeKey(input, targetHWnd, isCancelRequested) is TypeResult stopped) return stopped;
 
-                    // 2. Focus-Loss Protection
-                    if (input.GetForegroundWindow() != targetHWnd)
-                    {
-                        ReleaseModifiers(input);
-                        return TypeResult.FocusLost;
-                    }
-
-                    // 3. Windows refused an event: stop instead of reporting incomplete text as typed
+                    // Windows refused an event: stop instead of reporting incomplete text as typed
                     if (!SendSteps(input, step.Keys))
                     {
                         ReleaseModifiers(input);
@@ -247,30 +289,73 @@ namespace ClipTyper
         }
 
         /// <summary>
-        /// Sends KeyUp events for all modifier keys that are down (Ctrl, Shift, Alt, Win).
+        /// Sends KeyUp events for all modifier keys that are down (Ctrl, Shift, Alt, Win). Each key is
+        /// released as itself: the general Ctrl or Alt would stand for the left one.
         /// </summary>
         private static void ReleaseModifiers(IInputBackend input)
         {
-            ushort[] modifiers = { VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN };
+            (ushort Vk, ushort Scan, bool Extended)[] modifiers =
+            {
+                (VK_LSHIFT, SC_LSHIFT, false),
+                (VK_RSHIFT, SC_RSHIFT, false),
+                (VK_LCONTROL, SC_CONTROL, false),
+                (VK_RCONTROL, SC_CONTROL, true),
+                (VK_LMENU, SC_ALT, false),
+                (VK_RMENU, SC_ALT, true),
+                (VK_LWIN, SC_LWIN, true),
+                (VK_RWIN, SC_RWIN, true)
+            };
 
-            foreach (var vk in modifiers)
+            foreach (var (vk, scan, extended) in modifiers)
             {
                 if (input.IsKeyDown(vk))
                 {
-                    _ = input.Send(new[] { Key(vk, 0, false, keyUp: true) });
+                    _ = input.Send(new[] { Key(vk, scan, extended, keyUp: true) });
                 }
             }
         }
 
         /// <summary>
-        /// Waits until the keys of the hotkey are physically released. While they are held, Windows
-        /// repeats the last one, and those repeats would end up between the typed characters.
+        /// Comes before every key that is sent. Null: go on. Otherwise the reason why typing has to
+        /// stop: Escape or Stop Typing, or another window that would get the rest of the text.
+        /// While the user holds Ctrl, Alt, Shift or the Windows key, the next key would turn into a
+        /// shortcut, so typing pauses, and stops when that takes too long.
         /// </summary>
-        private static void WaitForKeysReleased(IInputBackend input, int timeoutMs, Func<bool>? isCancelRequested)
+        private static TypeResult? WaitBeforeKey(IInputBackend input, IntPtr targetHWnd, Func<bool>? isCancelRequested)
         {
-            long deadline = input.TickCount + timeoutMs;
-            while (input.TickCount < deadline && isCancelRequested?.Invoke() != true && IsAnyKeyDown(input))
+            long deadline = input.TickCount + ModifierTimeoutMs;
+            while (true)
             {
+                if (ReasonToStop(input, targetHWnd, isCancelRequested) is TypeResult reason) return reason;
+                if (!IsModifierDown(input)) return null;
+                if (input.TickCount >= deadline) return TypeResult.ModifierHeld;
+                input.Sleep(10);
+            }
+        }
+
+        private static TypeResult? ReasonToStop(IInputBackend input, IntPtr targetHWnd, Func<bool>? isCancelRequested)
+        {
+            if (input.IsAbortKeyPressed() || isCancelRequested?.Invoke() == true) return TypeResult.AbortedByEscape;
+            if (input.GetForegroundWindow() != targetHWnd) return TypeResult.FocusLost;
+            return null;
+        }
+
+        private static bool IsModifierDown(IInputBackend input) =>
+            input.IsKeyDown(VK_SHIFT) || input.IsKeyDown(VK_CONTROL) || input.IsKeyDown(VK_MENU) ||
+            input.IsKeyDown(VK_LWIN) || input.IsKeyDown(VK_RWIN);
+
+        /// <summary>
+        /// Waits until the keys of the hotkey are physically released. While they are held, Windows
+        /// repeats the last one, and those repeats would end up between the typed characters. A key that
+        /// is stuck does not stop typing. Null: go on; otherwise the reason to stop.
+        /// </summary>
+        private static TypeResult? WaitForKeysReleased(IInputBackend input, IntPtr targetHWnd, Func<bool>? isCancelRequested)
+        {
+            long deadline = input.TickCount + KeyReleaseTimeoutMs;
+            while (true)
+            {
+                if (ReasonToStop(input, targetHWnd, isCancelRequested) is TypeResult reason) return reason;
+                if (input.TickCount >= deadline || !IsAnyKeyDown(input)) return null;
                 input.Sleep(10);
             }
         }
@@ -492,7 +577,7 @@ namespace ClipTyper
             {
                 // A physical AltGr press arrives as Left Ctrl + Right Alt in one go on AltGr layouts.
                 steps.Add(new KeyStep(altGrWithLeftCtrl
-                    ? new[] { Key(VK_CONTROL, SC_LCONTROL, false, keyUp: false), Key(VK_MENU, SC_ALT, true, keyUp: false) }
+                    ? new[] { Key(VK_CONTROL, SC_CONTROL, false, keyUp: false), Key(VK_MENU, SC_ALT, true, keyUp: false) }
                     : new[] { Key(VK_MENU, SC_ALT, true, keyUp: false) }, ModifierMs));
             }
 
@@ -502,7 +587,7 @@ namespace ClipTyper
             if (mapping.AltGr)
             {
                 steps.Add(new KeyStep(altGrWithLeftCtrl
-                    ? new[] { Key(VK_MENU, SC_ALT, true, keyUp: true), Key(VK_CONTROL, SC_LCONTROL, false, keyUp: true) }
+                    ? new[] { Key(VK_MENU, SC_ALT, true, keyUp: true), Key(VK_CONTROL, SC_CONTROL, false, keyUp: true) }
                     : new[] { Key(VK_MENU, SC_ALT, true, keyUp: true) }, ModifierMs));
             }
             if (mapping.Shift)

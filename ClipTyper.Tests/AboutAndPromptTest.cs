@@ -142,7 +142,8 @@ namespace ClipTyper.Tests
             var service = new TypingService(
                 keyboardSender: new FakeKeyboardSender(),
                 clipboardReader: new ThrowingClipboardReader(),
-                userPrompt: new FakeUserPrompt());
+                userPrompt: new FakeUserPrompt(),
+                windows: new FakeTargetWindows());
 
             bool? completed = null;
             service.TypingCompleted += ok => completed = ok;
@@ -157,11 +158,9 @@ namespace ClipTyper.Tests
 
         private sealed class ThrowingClipboardReader : IClipboardReader
         {
-            public string ReadText() => throw new InvalidOperationException("simulated failure");
+            public bool TryReadText(out string text) => throw new InvalidOperationException("simulated failure");
 
-            public void Clear()
-            {
-            }
+            public bool TryClear() => true;
         }
 
         private static void RunOnSta(Action action)

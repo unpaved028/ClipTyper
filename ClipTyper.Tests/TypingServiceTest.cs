@@ -1,6 +1,3 @@
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using ClipTyper;
 using Xunit;
 
@@ -11,10 +8,19 @@ namespace ClipTyper.Tests
         public int SendTextCallCount { get; private set; }
         public int SendVirtualKeyCallCount { get; private set; }
         public string LastSentText { get; private set; } = string.Empty;
+        public IntPtr LastTarget { get; private set; }
         public KeyboardLayoutMapper? LastVkLayout { get; private set; }
         public int SimulatedDelayMs { get; set; } = 10;
         public ushort LastVirtualKey { get; private set; }
-        public bool AcceptVirtualKey { get; set; } = true;
+
+        /// <summary>What sending the key between username and password results in.</summary>
+        public TypeResult VirtualKeyResult { get; set; } = TypeResult.Completed;
+
+        /// <summary>Escape was pressed; like Windows, the next question about it takes the answer away.</summary>
+        public bool EscapePressed { get; set; }
+
+        /// <summary>Called when a text or the key between username and password is sent.</summary>
+        public Action? OnSend { get; set; }
 
         /// <summary>Set while the fake is inside SendText, so a test knows that a run is active.</summary>
         public ManualResetEventSlim Sending { get; } = new();
@@ -33,8 +39,10 @@ namespace ClipTyper.Tests
         {
             SendTextCallCount++;
             LastSentText = text;
+            LastTarget = targetHWnd;
             LastVkLayout = vkLayout;
             Sending.Set();
+            OnSend?.Invoke();
 
             for (int i = 0; i < text.Length; i++)
             {
@@ -54,11 +62,19 @@ namespace ClipTyper.Tests
             return TypeResult.Completed;
         }
 
-        public bool SendVirtualKey(ushort vk, bool shift = false)
+        public TypeResult SendVirtualKey(ushort vk, bool shift, IntPtr targetHWnd, Func<bool>? isCancelRequested = null)
         {
             SendVirtualKeyCallCount++;
             LastVirtualKey = vk;
-            return AcceptVirtualKey;
+            OnSend?.Invoke();
+            return VirtualKeyResult;
+        }
+
+        public bool IsAbortKeyPressed()
+        {
+            bool pressed = EscapePressed;
+            EscapePressed = false;
+            return pressed;
         }
     }
 
@@ -66,16 +82,56 @@ namespace ClipTyper.Tests
     {
         public string TextToReturn { get; set; } = "Sample clipboard text";
         public bool ClearCalled { get; private set; }
+        public int ReadCount { get; private set; }
 
-        public string ReadText()
+        /// <summary>How often another program still has the clipboard open when it is read or cleared.</summary>
+        public int TimesInUse { get; set; }
+
+        /// <summary>Called while the clipboard is read, e.g. to press a key at that moment.</summary>
+        public Action? OnRead { get; set; }
+
+        public bool TryReadText(out string text)
         {
-            return TextToReturn;
+            ReadCount++;
+            OnRead?.Invoke();
+            bool isFree = TimesInUse-- <= 0;
+            text = isFree ? TextToReturn : string.Empty;
+            return isFree;
         }
 
-        public void Clear()
+        public bool TryClear()
         {
+            if (TimesInUse-- > 0) return false;
             ClearCalled = true;
+            TextToReturn = string.Empty;
+            return true;
         }
+    }
+
+    /// <summary>One window is active and can be typed into, unless a test changes that.</summary>
+    public class FakeTargetWindows : ITargetWindows
+    {
+        public static readonly IntPtr Target = new(4711);
+        public static readonly IntPtr Other = new(4712);
+
+        public IntPtr Foreground { get; set; } = Target;
+        public HashSet<IntPtr> OwnWindows { get; } = new();
+        public HashSet<IntPtr> BlockedWindows { get; } = new();
+        public List<IntPtr> BroughtToFront { get; } = new();
+
+        public IntPtr GetForegroundWindow() => Foreground;
+
+        public bool IsOwnWindow(IntPtr hWnd) => OwnWindows.Contains(hWnd);
+
+        public bool IsInputBlocked(IntPtr hWnd) => BlockedWindows.Contains(hWnd);
+
+        public void BringToFront(IntPtr hWnd)
+        {
+            BroughtToFront.Add(hWnd);
+            Foreground = hWnd;
+        }
+
+        public string? GetProcessName(IntPtr hWnd) => "notepad";
     }
 
     public class FakeUserPrompt : IUserPrompt
@@ -86,6 +142,9 @@ namespace ClipTyper.Tests
         public string LastWarningMessage { get; private set; } = string.Empty;
         public string LastConfirmationMessage { get; private set; } = string.Empty;
         public ConfirmationRequest? LastConfirmation { get; private set; }
+
+        /// <summary>Called while a question is open, e.g. to change the active window.</summary>
+        public Action? OnConfirm { get; set; }
 
         public void ShowWarning(string message, string caption)
         {
@@ -99,6 +158,7 @@ namespace ClipTyper.Tests
             LastConfirmation = request;
             // Everything the dialog can show, including the collapsed details
             LastConfirmationMessage = $"{request.Heading}\n{request.Text}\n{request.Details}";
+            OnConfirm?.Invoke();
             return ConfirmationResult;
         }
     }
@@ -115,7 +175,8 @@ namespace ClipTyper.Tests
             var service = new TypingService(
                 keyboardSender: fakeSender,
                 clipboardReader: fakeClipboard,
-                userPrompt: fakePrompt);
+                userPrompt: fakePrompt,
+                windows: new FakeTargetWindows());
 
             Assert.False(service.IsTyping);
         }
@@ -129,7 +190,8 @@ namespace ClipTyper.Tests
             var service = new TypingService(
                 keyboardSender: fakeSender,
                 clipboardReader: fakeClipboard,
-                userPrompt: fakePrompt);
+                userPrompt: fakePrompt,
+                windows: new FakeTargetWindows());
 
             // Trigger first run asynchronously
             Task task1 = service.TriggerClipTypeAsync();
@@ -151,7 +213,8 @@ namespace ClipTyper.Tests
             var service = new TypingService(
                 keyboardSender: fakeSender,
                 clipboardReader: fakeClipboard,
-                userPrompt: fakePrompt);
+                userPrompt: fakePrompt,
+                windows: new FakeTargetWindows());
 
             // Start typing
             Task run = service.TriggerClipTypeAsync();
@@ -171,7 +234,8 @@ namespace ClipTyper.Tests
             var service = new TypingService(
                 keyboardSender: fakeSender,
                 clipboardReader: fakeClipboard,
-                userPrompt: fakePrompt);
+                userPrompt: fakePrompt,
+                windows: new FakeTargetWindows());
 
             bool emptyFired = false;
             service.ClipboardEmpty += () => emptyFired = true;
@@ -191,7 +255,8 @@ namespace ClipTyper.Tests
             var service = new TypingService(
                 keyboardSender: fakeSender,
                 clipboardReader: fakeClipboard,
-                userPrompt: fakePrompt);
+                userPrompt: fakePrompt,
+                windows: new FakeTargetWindows());
 
             await service.TriggerClipTypeAsync();
 
@@ -208,7 +273,8 @@ namespace ClipTyper.Tests
             var service = new TypingService(
                 keyboardSender: fakeSender,
                 clipboardReader: fakeClipboard,
-                userPrompt: fakePrompt);
+                userPrompt: fakePrompt,
+                windows: new FakeTargetWindows());
 
             await service.TriggerClipTypeAsync();
 
@@ -226,7 +292,8 @@ namespace ClipTyper.Tests
             var service = new TypingService(
                 keyboardSender: fakeSender,
                 clipboardReader: fakeClipboard,
-                userPrompt: fakePrompt);
+                userPrompt: fakePrompt,
+                windows: new FakeTargetWindows());
 
             // Temporarily enable auto-detect credential mode
             var origMode = SettingsManager.Current.CredentialAutoTypeMode;
@@ -247,15 +314,20 @@ namespace ClipTyper.Tests
             }
         }
 
-        [Fact]
-        public async Task TypingService_CredentialAutoType_BlockedTab_NeverTypesThePassword()
+        [Theory]
+        [InlineData(TypeResult.InputBlocked, 1)]
+        [InlineData(TypeResult.FocusLost, 1)]
+        [InlineData(TypeResult.ModifierHeld, 1)]
+        [InlineData(TypeResult.AbortedByEscape, 0)] // the user's own decision needs no message
+        public async Task TypingService_CredentialAutoType_WithoutTheTab_NeverTypesThePassword(TypeResult tabResult, int expectedWarnings)
         {
-            var sender = new FakeKeyboardSender { SimulatedDelayMs = 0, AcceptVirtualKey = false };
+            var sender = new FakeKeyboardSender { SimulatedDelayMs = 0, VirtualKeyResult = tabResult };
             var prompt = new FakeUserPrompt();
             var service = new TypingService(
                 keyboardSender: sender,
                 clipboardReader: new FakeClipboardReader { TextToReturn = "admin\tsecretPass123" },
-                userPrompt: prompt);
+                userPrompt: prompt,
+                windows: new FakeTargetWindows());
             bool? completed = null;
             service.TypingCompleted += result => completed = result;
 
@@ -269,7 +341,7 @@ namespace ClipTyper.Tests
 
                 Assert.Equal(1, sender.SendTextCallCount);
                 Assert.Equal("admin", sender.LastSentText);
-                Assert.Equal(1, prompt.WarningCount);
+                Assert.Equal(expectedWarnings, prompt.WarningCount);
                 Assert.False(completed);
             }
             finally
@@ -286,7 +358,8 @@ namespace ClipTyper.Tests
             var service = new TypingService(
                 keyboardSender: sender,
                 clipboardReader: new FakeClipboardReader { TextToReturn = new string('x', 2000) },
-                userPrompt: prompt);
+                userPrompt: prompt,
+                windows: new FakeTargetWindows());
             int lastProgress = 0;
             service.ProgressChanged += (_, current, _) => lastProgress = current;
 
@@ -323,7 +396,8 @@ namespace ClipTyper.Tests
             var service = new TypingService(
                 keyboardSender: fakeSender,
                 clipboardReader: fakeClipboard,
-                userPrompt: new FakeUserPrompt());
+                userPrompt: new FakeUserPrompt(),
+                windows: new FakeTargetWindows());
 
             var before = SettingsManager.Current.Clone();
             try
@@ -359,7 +433,8 @@ namespace ClipTyper.Tests
                 keyboardSender: sender,
                 clipboardReader: clipboard,
                 userPrompt: prompt,
-                layoutProvider: provider);
+                layoutProvider: provider,
+                windows: new FakeTargetWindows());
         }
 
         private static void EnableVkMode(string targetLayout)

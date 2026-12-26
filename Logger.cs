@@ -76,7 +76,8 @@ namespace ClipTyper
                         }
                     }
 
-                    string timeStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
+                    // Whole seconds: with milliseconds, start and end of a run would give away how long the text was
+                    string timeStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
                     string logLine = $"[{timeStamp}] [{level}] {message}{Environment.NewLine}";
 
                     File.AppendAllText(LogFilePath, logLine);

@@ -1,6 +1,6 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Threading;
-using System.Windows.Forms;
 
 namespace ClipTyper
 {
@@ -10,83 +10,139 @@ namespace ClipTyper
     public interface IClipboardReader
     {
         /// <summary>
-        /// Reads plain text from the clipboard safely on an STA thread.
+        /// Reads the plain text. Returns false when the clipboard could not be read, usually because
+        /// another program holds it open. A clipboard without text is an empty text, not a failure.
         /// </summary>
-        string ReadText();
+        bool TryReadText(out string text);
 
         /// <summary>
-        /// Clears clipboard contents.
+        /// Empties the clipboard. Returns false when that did not work, usually because another program
+        /// holds it open.
         /// </summary>
-        void Clear();
+        bool TryClear();
     }
 
     /// <summary>
-    /// Default Windows implementation of <see cref="IClipboardReader"/> using Windows Forms Clipboard.
+    /// The Windows clipboard. It is called directly because Windows Forms does not tell a clipboard that
+    /// is in use from an empty one in every case, and throws an exception in the others.
     /// </summary>
     public class WindowsClipboardReader : IClipboardReader
     {
-        public string ReadText()
+        private const uint CF_UNICODETEXT = 13;
+
+        // Clipboard managers and remote sessions open the clipboard after every change, but only briefly
+        private const int OpenTimeoutMs = 2000;
+        private const int OpenRetryMs = 50;
+
+        // Text is often only delivered when somebody asks for it, and that program may not respond
+        private const int AnswerTimeoutMs = 5000;
+
+        /// <summary>
+        /// Formatted content (RTF, HTML) is never read. Windows converts ANSI text to Unicode by itself.
+        /// </summary>
+        public bool TryReadText(out string text)
         {
-            string text = string.Empty;
-            try
-            {
-                if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
-                {
-                    text = GetClipboardTextInternal();
-                }
-                else
-                {
-                    var thread = new Thread(() =>
-                    {
-                        text = GetClipboardTextInternal();
-                    });
-                    thread.SetApartmentState(ApartmentState.STA);
-                    thread.Start();
-                    thread.Join(2000);
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Clipboard read error", ex);
-            }
-            return text;
+            string? content = null;
+            bool done = WithOpenClipboard(() => (content = ReadUnicodeText()) != null);
+            text = done ? content! : string.Empty;
+            return done;
         }
 
-        public void Clear()
+        public bool TryClear() => WithOpenClipboard(EmptyClipboard);
+
+        /// <summary>Null when a text is there, but the program that offers it does not deliver it.</summary>
+        private static string? ReadUnicodeText()
         {
+            if (!IsClipboardFormatAvailable(CF_UNICODETEXT)) return string.Empty;
+
+            IntPtr data = GetClipboardData(CF_UNICODETEXT);
+            IntPtr characters = data == IntPtr.Zero ? IntPtr.Zero : GlobalLock(data);
+            if (characters == IntPtr.Zero) return null;
             try
             {
-                if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
-                {
-                    Clipboard.Clear();
-                }
-                else
-                {
-                    var thread = new Thread(() =>
-                    {
-                        try { Clipboard.Clear(); } catch { }
-                    });
-                    thread.SetApartmentState(ApartmentState.STA);
-                    thread.Start();
-                    thread.Join(2000);
-                }
+                // The memory is often larger than the text, which ends at the first null character
+                string text = Marshal.PtrToStringUni(characters, (int)(GlobalSize(data) / sizeof(char)));
+                int end = text.IndexOf('\0');
+                return end < 0 ? text : text[..end];
             }
-            catch (Exception ex)
+            finally
             {
-                Logger.LogError("Clipboard clear error", ex);
+                GlobalUnlock(data);
             }
         }
 
-        private static string GetClipboardTextInternal()
+        /// <summary>
+        /// Opens the clipboard, runs the action and closes it again. All of it on a thread of its own:
+        /// the clipboard belongs to the thread that opened it, and a program that does not respond must
+        /// not block ClipTyper. Returns what the action returns, or false when it was not possible.
+        /// </summary>
+        private static bool WithOpenClipboard(Func<bool> action)
         {
-            // Formatted content (RTF/HTML) is never read: only the plain-text
-            // formats are requested, Unicode first with ANSI text as fallback.
-            string txt = Clipboard.GetText(TextDataFormat.UnicodeText);
-            if (string.IsNullOrEmpty(txt))
+            bool succeeded = false;
+            var thread = new Thread(() =>
             {
-                txt = Clipboard.GetText(TextDataFormat.Text);
-            }
-            return txt ?? string.Empty;
+                try
+                {
+                    if (!WaitUntilOpened()) return;
+                    try
+                    {
+                        succeeded = action();
+                    }
+                    finally
+                    {
+                        CloseClipboard();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError("Clipboard access failed", ex);
+                }
+            })
+            {
+                IsBackground = true
+            };
+            thread.Start();
+            return thread.Join(AnswerTimeoutMs) && succeeded;
         }
+
+        private static bool WaitUntilOpened()
+        {
+            long giveUpAt = Environment.TickCount64 + OpenTimeoutMs;
+            while (!OpenClipboard(IntPtr.Zero))
+            {
+                if (Environment.TickCount64 >= giveUpAt) return false;
+                Thread.Sleep(OpenRetryMs);
+            }
+            return true;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool OpenClipboard(IntPtr hWndNewOwner);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseClipboard();
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool EmptyClipboard();
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsClipboardFormatAvailable(uint format);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetClipboardData(uint format);
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GlobalLock(IntPtr memory);
+
+        [DllImport("kernel32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GlobalUnlock(IntPtr memory);
+
+        [DllImport("kernel32.dll")]
+        private static extern nuint GlobalSize(IntPtr memory);
     }
 }
