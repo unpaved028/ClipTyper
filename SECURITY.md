@@ -9,7 +9,7 @@ ClipTyper is designed from the ground up for use by IT professionals, system adm
 * **Zero Telemetry:** ClipTyper collects, logs, and transmits **zero telemetry or analytics**.
 * **Zero Cloud Services:** ClipTyper has no backend servers and relies on no cloud infrastructure.
 * **Network Activity:** The **only** network interaction is an optional, throttled check against the public GitHub Releases API (`https://api.github.com/repos/unpaved028/ClipTyper/releases/latest`) to inform users of new releases. This can be disabled in Settings at any time.
-* **No Credential Persistence:** Clipboard contents and auto-typed credentials are processed entirely in volatile memory and are **never** written to disk or configuration files. Exact character counts of credentials are intentionally excluded from logs.
+* **No Credential Persistence:** Clipboard contents and auto-typed credentials are processed entirely in volatile memory and are **never** written to disk or configuration files. The log does not contain the text or its length.
 
 ---
 
@@ -31,11 +31,11 @@ ClipTyper is designed from the ground up for use by IT professionals, system adm
 ## 🛑 Windows Security & Isolation Boundaries
 
 ### User Interface Privilege Isolation (UIPI)
-Windows prevents lower-integrity applications from sending input messages to higher-integrity windows. When ClipTyper detects that the active target window is elevated while ClipTyper is running as a standard user, it alerts the user with an elevation warning dialog.
+Windows prevents lower-integrity applications from sending input messages to higher-integrity windows. When ClipTyper detects that the active target window is elevated while ClipTyper is running as a standard user, it types nothing and shows a notification from the tray icon.
 
 ### Credential Auto-Type Safety
 When using two-stage credential typing:
-1. ClipTyper performs an active focus verification check between Stage 1 (Username) and Stage 2 (Password) to ensure focus was not stolen.
+1. ClipTyper performs an active focus verification check between Stage 1 (Username) and Stage 2 (Password) to ensure focus was not stolen. The Tab or Enter in between is only sent while the target window has the focus, and the password is not typed if Windows blocks that key.
 2. Trailing line terminators are trimmed from the password stage to prevent unintended form submission.
 3. An optional post-type clipboard auto-clear can wipe the clipboard after credential typing. It is off by default. When enabled, ClipTyper waits the configured delay before clearing (default 5 seconds, allowed range 1–60 seconds). The clipboard is only cleared if it still holds the typed text. Windows clipboard history (`Win+V`) and cloud clipboard sync are not cleared; turn them off if you copy credentials.
 
@@ -48,6 +48,7 @@ Because ClipTyper calls native Windows APIs (`SendInput`, `RegisterHotKey`, `Att
 ClipTyper is 100% open-source C# with no obfuscation. We encourage security teams and administrators to review and build the source code directly:
 * Reproducible build instructions are available in [CONTRIBUTING.md](CONTRIBUTING.md).
 * Cryptographic release checksums (`SHA256SUMS.txt`) are provided with every GitHub release.
+* Proof of origin (from v1.8.2): `gh attestation verify ClipTyper-Setup.exe --repo unpaved028/ClipTyper` confirms that a file was built by GitHub Actions from this repository.
 * Code signing policy (build, approval and planned signing of releases): [CODE_SIGNING.md](CODE_SIGNING.md).
 * VirusTotal (latest installer, v1.8.1): [0 of 69](https://www.virustotal.com/gui/file/61c0ed3398f49c985f6c0c6ec68720fbc02691f0075e90b6b9c4cec925a17dea) (`61c0ed3398f49c985f6c0c6ec68720fbc02691f0075e90b6b9c4cec925a17dea`), scanned 22 December 2026. Portable: [0 of 70](https://www.virustotal.com/gui/file/3b57351890883285713ee0bb279adbd79aa29a30b671665c3aab3968bd7f72c5). Slim: [1 of 70](https://www.virustotal.com/gui/file/a635bf59e975bf534c76290cb707f3f16388e7f851c7f5eb80740b7bd763bc0f), only SecureAge, Microsoft reports nothing; we consider it a false positive. Previous installer v1.8.0: [0 of 68](https://www.virustotal.com/gui/file/d115c50fbdbea9e48f90871cf70c3650bb146c10521d086335d770b3b2ef48fc), re-scanned after Microsoft removed a false positive (see below). Re-scan after each release; unsigned `SendInput` utilities can still trigger heuristic detections that are not malware.
 

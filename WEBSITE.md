@@ -8,8 +8,8 @@ The site follows the same zero-telemetry rule as the app: no analytics, no cooki
 
 ## On every release
 
-1. `docs/index.html`, JSON-LD block `SoftwareApplication`: set `"softwareVersion"` to the new version.
-2. `docs/sitemap.xml`: set `<lastmod>` to the release date.
+1. `python tools/version.py published <version> SHA256SUMS.txt` with the file from the release sets the version and checksum in `docs/index.html` and the date in `docs/sitemap.xml`.
+2. Enter the VirusTotal result of the new installer in `docs/index.html` ("Verifiable builds"). `python tools/version.py check` finds places that were forgotten.
 3. If the release adds a notable feature or target, add it to the Features cards, the "Tested with" table or the FAQ in `docs/index.html`. If you change an FAQ answer, change it in the `FAQPage` JSON-LD block too (both must match).
 
 Download buttons point to `releases/latest/download/...` and the version shown in the hero is read from the GitHub Releases API in the browser, so neither needs a change.
