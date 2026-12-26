@@ -1,12 +1,16 @@
 <#
 Types for real: starts ClipTyper, presses its hotkey or clicks its overlay button, and compares what
-arrives in the window of another program, which is this script. CI runs it after the unit tests:
-
-  pwsh tools/typing-smoke-test.ps1 -Exe publish-winget/ClipTyper.exe
+arrives in the window of another program, which is this script. CI runs it after the unit tests.
 
 It takes over keyboard, mouse and clipboard, so do not run it on a PC that somebody is working on.
 #>
-param([Parameter(Mandatory)] [string] $Exe)
+param(
+    [Parameter(Mandatory)] [string] $Exe,
+
+    # An account without administrator rights. With it, an administrator also checks what ClipTyper does
+    # in front of an administrator window.
+    [pscredential] $NormalUser
+)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -17,6 +21,7 @@ Add-Type -Namespace Smoke -Name User32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string className, string title);
 [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+[DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayoutW(string id, uint flags);
 [DllImport("user32.dll")] public static extern bool OpenClipboard(IntPtr window);
 [DllImport("user32.dll")] public static extern bool CloseClipboard();
@@ -24,13 +29,15 @@ Add-Type -Namespace Smoke -Name User32 -MemberDefinition @'
 $user32 = [Smoke.User32]
 $CTRL = 0x11; $ALT = 0x12; $SHIFT = 0x10; $V = 0x56
 
-# A portable copy: settings and log stay in this folder
-$folder = Join-Path ([IO.Path]::GetTempPath()) 'ClipTyper typing test'
+# A portable copy keeps its settings and its log in its own folder, which every user of this PC can open
+$folder = Join-Path $env:PUBLIC 'ClipTyper typing test'
 New-Item $folder -ItemType Directory -Force | Out-Null
+icacls $folder /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
 $app = Join-Path $folder 'ClipTyper.exe'
 $log = Join-Path $folder 'clip-typer.log'
 Copy-Item $Exe $app -Force
 New-Item (Join-Path $folder 'portable.marker') -ItemType File -Force | Out-Null
+trap { if (Test-Path $log) { Get-Content $log -Tail 20 | Write-Host }; break }
 
 # ── Helpers ─────────────────────────────────────────────────────────
 
@@ -61,26 +68,30 @@ function Click([int] $X, [int] $Y) {
 
 function Get-MessageWindow { $user32::FindWindowW([NullString]::Value, 'ClipTyper message window') }
 
+function Wait-UntilReady {
+    Wait 20000 { (Get-MessageWindow) -ne 0 }
+    if ((Get-MessageWindow) -eq 0) { throw 'ClipTyper did not start' }
+    Wait 1500 # it registers the hotkey and shows the overlay button
+}
+
 function Stop-ClipTyper {
     [void]$user32::PostMessageW((Get-MessageWindow), 0x10, 0, 0) # WM_CLOSE
     Wait 5000 { -not (Get-Process ClipTyper -ErrorAction SilentlyContinue) }
 }
 
-function Start-ClipTyper([hashtable] $Settings) {
+function Start-ClipTyper([hashtable] $Settings, [pscredential] $User) {
     if (Get-Process ClipTyper -ErrorAction SilentlyContinue) { Stop-ClipTyper }
     @{ AutoUpdateCheckEnabled = $false; KeystrokeDelayMs = 10 } + $Settings | ConvertTo-Json |
         Set-Content (Join-Path $folder 'settings.json')
-    Start-Process $app
-    Wait 20000 { (Get-MessageWindow) -ne 0 }
-    Wait 1500
-    if ((Get-MessageWindow) -eq 0) { throw 'ClipTyper did not start' }
-}
-
-function Compare-Text([string] $Name, [string] $Expected, [string] $Actual) {
-    if (-not [string]::Equals($Expected, $Actual, 'Ordinal')) {
-        if (Test-Path $log) { Get-Content $log -Tail 12 | Write-Host }
-        throw "$Name`: expected $($Expected | ConvertTo-Json) but got $($Actual | ConvertTo-Json)"
+    if ($User) {
+        # ClipTyper.exe unpacks its libraries into TEMP, and ours is closed to other users
+        $env:TEMP = $env:TMP = $folder
+        Start-Process $app -Credential $User -LoadUserProfile -WorkingDirectory $folder
     }
+    else {
+        Start-Process $app
+    }
+    Wait-UntilReady
 }
 
 function New-Window([string] $Title, [Windows.Forms.Control[]] $Controls) {
@@ -103,15 +114,24 @@ function Set-Focus([Windows.Forms.Control] $Box) {
     if ($user32::GetForegroundWindow() -ne $Box.FindForm().Handle) { throw 'The target window is not active' }
 }
 
+function Compare-Text([string] $Name, [string] $Expected, [string] $Actual) {
+    if (-not [string]::Equals($Expected, $Actual, 'Ordinal')) {
+        throw "$Name`: expected $($Expected | ConvertTo-Json) but got $($Actual | ConvertTo-Json)"
+    }
+}
+
+function Compare-Log([string] $ExpectedEnd) {
+    $last = Get-Content $log -Tail 1
+    if (-not $last.EndsWith($ExpectedEnd)) { throw "The log does not end with '$ExpectedEnd'" }
+}
+
 $box = [Windows.Forms.TextBox]::new()
 $box.Multiline = $true
 $box.AcceptsTab = $true
 $box.Dock = 'Fill'
 $target = New-Window 'Target' $box
 
-function Test-Typing(
-    [string] $Name, [string] $Text, [hashtable] $Settings = @{}, [scriptblock] $Trigger = { Press-Hotkey }, [string] $Expected = $Text) {
-    Start-ClipTyper $Settings
+function Test-Typing([string] $Name, [string] $Text, [scriptblock] $Trigger = { Press-Hotkey }, [string] $Expected = $Text) {
     $box.Clear()
     [Windows.Forms.Clipboard]::SetText($Text)
     Set-Focus $box
@@ -122,24 +142,34 @@ function Test-Typing(
     Write-Host "OK: $Name"
 }
 
-# ── Texts ───────────────────────────────────────────────────────────
-
-$text = "Grüße, 5 € für user@example.com {x} [y] ~ \ | ^ 日本 😀`r`nsecond line`tafter a tab"
-Test-Typing 'characters, with the hotkey' $text
-
-$german = '00000407'
-[void]$user32::LoadKeyboardLayoutW($german, 1) # this window now has a German keyboard, 1 = KLF_ACTIVATE
-$keys = "Zürich, 5 € für user@example.com {x} [y] ~ \ | ^ ´ `` µ ² ß Ä Ö Ü `"§`" <> #+*'`r`nzweite Zeile"
-Test-Typing 'key presses on a German keyboard' $keys @{ EnableVkCompatibilityMode = $true }
-
-[void]$user32::LoadKeyboardLayoutW('00000409', 1)
-$keys = 'Pa$$w0rd! zy ZY @#%^&*()_+-=[]{}\|;:''",.<>/?`~'
-Test-Typing 'key presses on a US keyboard' $keys @{ EnableVkCompatibilityMode = $true; TargetKeyboardLayout = '00000409' }
-
-# ── What gets in the way ────────────────────────────────────────────
+# ── Characters, and a clipboard that another program is using ───────
 
 $sentence = 'the quick brown fox jumps over the lazy dog'
-Test-Typing 'Shift pressed while typing' $sentence @{ EnableVkCompatibilityMode = $true } {
+Start-ClipTyper @{}
+Test-Typing 'characters' "Grüße, 5 € für user@example.com {x} [y] ~ \ | ^ 日本 😀`r`nsecond line`tafter a tab"
+
+Test-Typing 'clipboard in use for a moment' $sentence {
+    [void]$user32::OpenClipboard($target.Handle)
+    Press-Hotkey
+    Wait 1000
+    [void]$user32::CloseClipboard()
+}
+
+Test-Typing 'clipboard in use for too long' $sentence {
+    [void]$user32::OpenClipboard($target.Handle)
+    Press-Hotkey
+    Wait 4000
+    [void]$user32::CloseClipboard()
+} -Expected ''
+Compare-Log 'the clipboard could not be read.'
+
+# ── Key presses (VK mode) ───────────────────────────────────────────
+
+[void]$user32::LoadKeyboardLayoutW('00000407', 1) # gives this window a German keyboard, 1 = KLF_ACTIVATE
+Start-ClipTyper @{ EnableVkCompatibilityMode = $true }
+Test-Typing 'German keyboard' "Zürich, 5 € für user@example.com {x} [y] ~ \ | ^ ´ `` µ ² ß Ä Ö Ü `"§`" <> #+*'`r`nzweite Zeile"
+
+Test-Typing 'Shift pressed while typing' $sentence {
     Press-Hotkey
     Wait 5000 { $box.Text.Length -ge 5 }
     KeyDown $SHIFT
@@ -147,34 +177,47 @@ Test-Typing 'Shift pressed while typing' $sentence @{ EnableVkCompatibilityMode 
     KeyUp $SHIFT
 }
 
-Test-Typing 'clipboard in use for a moment' $sentence @{} {
-    [void]$user32::OpenClipboard($target.Handle)
-    Press-Hotkey
-    Wait 1000
-    [void]$user32::CloseClipboard()
-}
+[void]$user32::LoadKeyboardLayoutW('00000409', 1)
+Start-ClipTyper @{ EnableVkCompatibilityMode = $true; TargetKeyboardLayout = '00000409' }
+Test-Typing 'US keyboard' 'Pa$$w0rd! zy ZY @#%^&*()_+-=[]{}\|;:''",.<>/?`~'
 
-Test-Typing 'clipboard in use for too long' $sentence @{} {
-    [void]$user32::OpenClipboard($target.Handle)
-    Press-Hotkey
-    Wait 4000
-    [void]$user32::CloseClipboard()
-} -Expected ''
-if (-not (Get-Content $log -Tail 1).EndsWith('the clipboard could not be read.')) { throw 'ClipTyper did not notice that the clipboard is in use' }
+# ── Overlay ─────────────────────────────────────────────────────────
 
 $screen = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-Test-Typing 'double-click on the overlay button' $sentence @{ OverlayEnabled = $true } {
+Start-ClipTyper @{ OverlayEnabled = $true }
+Test-Typing 'double-click on the overlay button' $sentence {
     1..2 | ForEach-Object { Click ($screen.Right - 15) ($screen.Top + $screen.Height / 2); Wait 60 }
 }
 
-# ── Credentials ─────────────────────────────────────────────────────
+# ── Administrator windows ───────────────────────────────────────────
 
+if ($NormalUser) {
+    # Our window belongs to an administrator, so Windows does not let the ClipTyper of this user type into it
+    Start-ClipTyper @{} $NormalUser
+    Test-Typing 'administrator window: nothing typed' $sentence -Expected ''
+    Compare-Log 'Input blocked by UIPI.'
+
+    # The user does what ClipTyper has just suggested and starts it as administrator
+    $first = (Get-Process ClipTyper).Id
+    Start-Process $app
+    Wait 10000 { $user32::FindWindowW('#32770', 'ClipTyper') -ne 0 }
+    $question = $user32::FindWindowW('#32770', 'ClipTyper')
+    if ($question -eq 0) { throw 'ClipTyper did not ask whether to restart as administrator' }
+    [void]$user32::SendMessageW($question, 0x466, 100, 0) # TDM_CLICK_BUTTON, the first button: Restart
+    Wait 15000 { -not (Get-Process -Id $first -ErrorAction SilentlyContinue) }
+    if (Get-Process -Id $first -ErrorAction SilentlyContinue) { throw 'The running ClipTyper did not make room' }
+    Wait-UntilReady
+    Test-Typing 'administrator window: typed after the restart as administrator' $sentence
+}
+
+# ── User name and password ──────────────────────────────────────────
+
+$target.Close()
 $name = [Windows.Forms.TextBox]::new(); $name.SetBounds(20, 20, 300, 25)
 $password = [Windows.Forms.TextBox]::new(); $password.SetBounds(20, 60, 300, 25)
 $signIn = [Windows.Forms.Button]::new(); $signIn.SetBounds(20, 100, 100, 30)
 $script:signIns = 0
 $signIn.add_Click({ $script:signIns++ })
-$target.Close()
 $login = New-Window 'Login' $name, $password, $signIn
 $login.AcceptButton = $signIn
 
@@ -187,11 +230,11 @@ Wait 2500 # nothing may follow, and the clipboard is cleared
 Compare-Text 'user name' 'Administrator' $name.Text
 Compare-Text 'password' 'S3cret!' $password.Text
 if ($script:signIns -ne 0) { throw 'The line break after the password was typed' }
-if ([Windows.Forms.Clipboard]::ContainsText()) { throw 'The clipboard still contains the credentials' }
+if ([Windows.Forms.Clipboard]::ContainsText()) { throw 'The clipboard still contains the password' }
 Write-Host 'OK: user name and password, clipboard cleared'
 
 $login.Close()
 Stop-ClipTyper
 if (Get-Process ClipTyper -ErrorAction SilentlyContinue) { throw 'ClipTyper did not close' }
-if (Select-String -Path $log -SimpleMatch '[ERROR]') { Get-Content $log; throw 'There are errors in the log' }
+if (Select-String -Path $log -SimpleMatch '[ERROR]') { throw 'There are errors in the log' }
 Write-Host 'OK: ClipTyper closed, no errors in its log'
