@@ -47,9 +47,11 @@ jobs:
         run: |
           $installDir = Join-Path $env:LOCALAPPDATA 'Programs\ClipTyper'
           $app = Join-Path $installDir 'ClipTyper.exe'
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 
           Start-Process .\ClipTyper-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/NOLAUNCH' -Wait
           if (-not (Test-Path $app)) { throw "ClipTyper.exe was not installed" }
+          if ((Get-ItemProperty $runKey).ClipTyper -ne "`"$app`"") { throw "Setup did not switch on the automatic start" }
           Start-Sleep -Seconds 5
           if (Get-Process ClipTyper -ErrorAction SilentlyContinue) { throw "/NOLAUNCH: ClipTyper was started after the silent install" }
           Write-Host "OK: /NOLAUNCH did not start ClipTyper"
@@ -65,6 +67,7 @@ jobs:
           while ((Test-Path $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
           if (Test-Path $app) { throw "Silent uninstall did not remove ClipTyper.exe while ClipTyper was running" }
           if (Get-Process ClipTyper -ErrorAction SilentlyContinue) { throw "ClipTyper is still running after the silent uninstall" }
+          if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "The uninstaller left the automatic start behind" }
           Write-Host "OK: silent uninstall worked while ClipTyper was running"
 
           $log = Join-Path $env:APPDATA 'ClipTyper\clip-typer.log'
@@ -88,6 +91,11 @@ jobs:
           if (Test-Path $shortcut) { throw "ClipTyper added a Start menu shortcut without asking" }
           Stop-Process -Name ClipTyper -Force
           Write-Host "OK: the plain EXE added nothing without an answer"
+
+          # For information only: the update check depends on GitHub's limit for anonymous requests
+          $settings = Get-Content (Join-Path $env:APPDATA 'ClipTyper\settings.json') -Raw | ConvertFrom-Json
+          Write-Host "Last update check: $($settings.LastUpdateCheckUtc ?? 'none')"
+          Get-Content (Join-Path $env:APPDATA 'ClipTyper\clip-typer.log')
 
       # What WinGet does with an update: Setup runs silently while the older version is running. v1.8.1 is
       # the last version that Setup has to end by force; a fixed version also keeps these downloads out of
@@ -130,8 +138,13 @@ jobs:
           $values = Get-Content $settings -Raw | ConvertFrom-Json
           if ($values.KeystrokeDelayMs -ne 40 -or $values.AutoStartEnabled) { throw "The update did not keep the settings" }
           if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "The update switched the automatic start on again" }
-          Stop-Process -Name ClipTyper -Force
           Write-Host "OK: the update kept the settings, the automatic start is still off"
+
+          # Chocolatey does not start ClipTyper after an update, so nothing would correct Setup here
+          Start-Process .\ClipTyper-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/NOLAUNCH' -Wait
+          if (Get-Process ClipTyper -ErrorAction SilentlyContinue) { throw "ClipTyper is still running" }
+          if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "Setup switched the automatic start on again" }
+          Write-Host "OK: Setup itself leaves the automatic start off, too"
 
       - name: Compile Inno Setup Installer (pre-release version)
         run: iscc /DMyAppVersion=9.9.9-beta1 setup.iss

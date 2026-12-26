@@ -57,8 +57,10 @@ Source: "publish-winget\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{userprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 
 [Registry]
-; Configure autostart for the current user
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue
+; Configure autostart for the current user. An update leaves it off if it is off in ClipTyper's settings.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\{#MyAppExeName}"""; Check: IsAutoStartWanted
+; Removed on uninstall in any case: ClipTyper adds it itself when it is switched on in the settings later
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#MyAppName}"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
 ; Interactive install: show checkbox to launch the app
@@ -70,6 +72,11 @@ Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: IsSilent
 [Code]
 const
   WM_CLOSE = $0010;
+
+function GetCurrentProcessId: DWORD;
+  external 'GetCurrentProcessId@kernel32.dll stdcall';
+function ProcessIdToSessionId(ProcessId: DWORD; var SessionId: DWORD): BOOL;
+  external 'ProcessIdToSessionId@kernel32.dll stdcall';
 
 function NoLaunchRequested: Boolean;
 var
@@ -91,12 +98,36 @@ begin
   Result := not WizardSilent;
 end;
 
+// False when "Start ClipTyper with Windows" was switched off before this update
+function IsAutoStartWanted: Boolean;
+var
+  Content: AnsiString;
+  Settings: String;
+begin
+  Result := True;
+  if LoadStringFromFile(ExpandConstant('{userappdata}\ClipTyper\settings.json'), Content) then
+  begin
+    Settings := String(Content);
+    StringChangeEx(Settings, ' ', '', True);
+    Result := Pos('"AutoStartEnabled":false', Settings) = 0;
+  end;
+end;
+
+procedure EndByForce(Filter: String);
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe' + Filter, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(500);
+end;
+
 // Closes a running ClipTyper. From v1.8.2 on it ends by itself when asked: typing stops and no key
 // stays pressed. Older versions, or one that does not answer, are ended by force.
 procedure CloseClipTyper;
 var
   Wnd: HWND;
-  Waited, ResultCode: Integer;
+  Waited: Integer;
+  SessionId: DWORD;
 begin
   Wnd := FindWindowByWindowName('ClipTyper message window'); // SingleInstance.cs
   if (Wnd <> 0) and PostMessage(Wnd, WM_CLOSE, 0, 0) then
@@ -108,8 +139,11 @@ begin
       Waited := Waited + 100;
     end;
   end;
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Sleep(500);
+  // On a server others may be using ClipTyper as well. The mutex only exists in this Windows session.
+  if ProcessIdToSessionId(GetCurrentProcessId, SessionId) then
+    EndByForce(Format(' /fi "SESSION eq %d"', [SessionId]));
+  if CheckForMutexes('{#ClipTyperMutex}') then
+    EndByForce('');
 end;
 
 function InitializeSetup(): Boolean;
