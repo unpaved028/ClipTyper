@@ -89,5 +89,49 @@ jobs:
           Stop-Process -Name ClipTyper -Force
           Write-Host "OK: the plain EXE added nothing without an answer"
 
+      # What WinGet does with an update: Setup runs silently while the older version is running. v1.8.1 is
+      # the last version that Setup has to end by force; a fixed version also keeps these downloads out of
+      # the numbers of the current release.
+      - name: Update smoke test
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\ClipTyper\ClipTyper.exe'
+          $settings = Join-Path $env:APPDATA 'ClipTyper\settings.json'
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+
+          # Setup starts ClipTyper at the end. "Start-Process -Wait" would wait for that one as well.
+          function Install-Silently([string]$setup) {
+              $process = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru
+              if (-not $process.WaitForExit(120000)) { throw "$setup did not finish" }
+              Start-Sleep -Seconds 8
+              if (-not (Get-Process ClipTyper -ErrorAction SilentlyContinue)) { throw "ClipTyper does not run after $setup" }
+          }
+
+          Remove-Item (Join-Path $env:APPDATA 'ClipTyper') -Recurse -Force -ErrorAction SilentlyContinue
+          Invoke-WebRequest 'https://github.com/unpaved028/ClipTyper/releases/download/v1.8.1/ClipTyper-Setup.exe' -OutFile old-setup.exe
+          Install-Silently .\old-setup.exe
+          $old = (Get-Item $app).VersionInfo.ProductVersion
+
+          # Somebody who has slowed down the typing and switched off the automatic start
+          Stop-Process -Name ClipTyper -Force
+          Start-Sleep -Seconds 1
+          $values = Get-Content $settings -Raw | ConvertFrom-Json
+          $values.KeystrokeDelayMs = 40
+          $values.AutoStartEnabled = $false
+          $values | ConvertTo-Json -Depth 5 | Set-Content $settings
+          Start-Process $app
+          Start-Sleep -Seconds 5
+
+          Install-Silently .\ClipTyper-Setup.exe
+          if ((Get-FileHash $app).Hash -ne (Get-FileHash .\publish-winget\ClipTyper.exe).Hash) { throw "The update did not replace ClipTyper.exe" }
+          $new = (Get-Item $app).VersionInfo.ProductVersion
+          Write-Host "OK: updated from $old to $new while ClipTyper was running, and started again"
+
+          $values = Get-Content $settings -Raw | ConvertFrom-Json
+          if ($values.KeystrokeDelayMs -ne 40 -or $values.AutoStartEnabled) { throw "The update did not keep the settings" }
+          if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "The update switched the automatic start on again" }
+          Stop-Process -Name ClipTyper -Force
+          Write-Host "OK: the update kept the settings, the automatic start is still off"
+
       - name: Compile Inno Setup Installer (pre-release version)
         run: iscc /DMyAppVersion=9.9.9-beta1 setup.iss
