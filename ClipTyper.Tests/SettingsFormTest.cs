@@ -299,7 +299,7 @@ namespace ClipTyper.Tests
                     ShowWithoutTakingFocus(form);
                     form.SettingsSaved += (settings, _) => saved = settings;
 
-                    // The menus of the tray icon and the overlay still work
+                    // The menu of the tray icon and the overlay shortcut still work
                     current.EnableVkCompatibilityMode = true;
                     current.TargetKeyboardLayout = "0000040C";
                     current.OverlayEnabled = false;

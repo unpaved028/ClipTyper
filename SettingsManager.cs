@@ -529,10 +529,10 @@ namespace ClipTyper
                 return;
             }
 
-            string newFile = $"{file}.{Guid.NewGuid():N}.tmp";
+            string newFile = $"{file}.{Environment.ProcessId}.tmp"; // a second ClipTyper may write at the same time
             try
             {
-                using (var stream = new FileStream(newFile, FileMode.CreateNew))
+                using (var stream = new FileStream(newFile, FileMode.Create))
                 {
                     stream.Write(content);
                     stream.Flush(flushToDisk: true); // or a power failure leaves an empty file behind

@@ -584,7 +584,8 @@ namespace ClipTyper
         private void ApplySize()
         {
             Size size = SizeOn(_screen);
-            var resized = new Rectangle(new Point(Left + (Width - size.Width) / 2, Top + (Height - size.Height) / 2), size);
+            // Each half rounded on its own: the center does not wander, however many steps the slider makes
+            var resized = new Rectangle(new Point(Left + Width / 2 - size.Width / 2, Top + Height / 2 - size.Height / 2), size);
             Bounds = new Rectangle(OverlayPlacement.Parked(resized, _edge, _screen.WorkingArea), size);
             UpdateIconImage();
         }

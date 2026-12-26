@@ -700,10 +700,11 @@ namespace ClipTyper
 
             form.LiveScaleChanged -= liveScaleHandler;
 
-            // Undo the live preview of the size on Cancel
-            if (result != DialogResult.OK)
+            // Undo the live preview of the size on Cancel. In a corner it has also moved the overlay.
+            if (result != DialogResult.OK && _overlay != null)
             {
-                _overlay?.ApplyScale(SettingsManager.Current.OverlayScalePercent, save: false);
+                _overlay.ApplyScale(SettingsManager.Current.OverlayScalePercent, save: false);
+                _overlay.SetInitialPosition();
             }
 
             // Force topmost to be re-applied after dialog is closed

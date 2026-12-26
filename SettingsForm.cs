@@ -90,8 +90,8 @@ namespace ClipTyper
         private Button _saveBtn = null!;
         private Button _cancelBtn = null!;
 
-        // What the dialog showed when it was opened. The menus of the tray icon and the overlay change
-        // some settings too, also meanwhile: those are only taken from here if the user has changed them here.
+        // What the dialog showed when it was opened. The menu of the tray icon and the overlay shortcut can
+        // change some settings meanwhile: those are only taken from here if the user has changed them here.
         private AppSettings _initial = new();
         private Screen[] _screens = Array.Empty<Screen>();
         private int _initialMonitorIndex; // stands for a monitor that is not connected, if that is the stored one
@@ -424,7 +424,11 @@ namespace ClipTyper
 
             b.Header("Show / hide shortcut");
             _toggleHotkeyEnableCheckbox = new CheckBox { Text = "Show or hide the overlay with a shortcut", AutoSize = true };
-            _toggleHotkeyEnableCheckbox.CheckedChanged += (_, _) => _toggleHotkeyBox.Enabled = _toggleHotkeyEnableCheckbox.Checked;
+            _toggleHotkeyEnableCheckbox.CheckedChanged += (_, _) =>
+            {
+                _toggleHotkeyBox.Enabled = _toggleHotkeyEnableCheckbox.Checked;
+                RefreshAvailability(RecordingTarget.TriggerHotkey);
+            };
             b.Line(_toggleHotkeyEnableCheckbox);
 
             _toggleHotkeyBox = new TextBox { Size = new Size(RightEdge - ControlX, 23), ReadOnly = true, AccessibleName = "Shortcut to show or hide the overlay" };
@@ -652,6 +656,10 @@ namespace ClipTyper
 
         private TextBox BoxFor(RecordingTarget target) => target == RecordingTarget.TriggerHotkey ? _hotkeyBox : _toggleHotkeyBox;
         private Label StatusFor(RecordingTarget target) => target == RecordingTarget.TriggerHotkey ? _hotkeyStatus : _toggleHotkeyStatus;
+        private static RecordingTarget Other(RecordingTarget target) => target == RecordingTarget.TriggerHotkey ? RecordingTarget.ToggleHotkey : RecordingTarget.TriggerHotkey;
+        private (GlobalHotkey.Modifiers Mods, Keys Key) Recorded(RecordingTarget target) => target == RecordingTarget.TriggerHotkey
+            ? (_recordedModifiers, _recordedKey)
+            : (_recordedToggleModifiers, _recordedToggleKey);
 
         private void WireRecorder(TextBox box, RecordingTarget target)
         {
@@ -686,9 +694,8 @@ namespace ClipTyper
             _recordingTarget = RecordingTarget.None;
             if (restoreText)
             {
-                BoxFor(target).Text = target == RecordingTarget.TriggerHotkey
-                    ? FormatHotkey(_recordedModifiers, _recordedKey)
-                    : FormatHotkey(_recordedToggleModifiers, _recordedToggleKey);
+                var (mods, key) = Recorded(target);
+                BoxFor(target).Text = FormatHotkey(mods, key);
                 SetStatus(target, HotkeyHintText, Theme.Hint);
             }
         }
@@ -788,7 +795,6 @@ namespace ClipTyper
                 }
             }
 
-            bool isFree = ProbeHotkey(mods, baseKey, target);
             if (target == RecordingTarget.TriggerHotkey)
             {
                 _recordedModifiers = mods;
@@ -800,12 +806,21 @@ namespace ClipTyper
                 _recordedToggleKey = baseKey;
             }
 
-            string combo = FormatHotkey(mods, baseKey);
-            box.Text = combo;
+            box.Text = FormatHotkey(mods, baseKey);
             StopRecording(restoreText: false);
-            string? conflict = HotkeyConflicts.Find(mods, baseKey,
-                (key, shift) => WindowsKeyboardLayout.GetAltGrCharacter((uint)key, shift));
-            if (!isFree)
+            ShowAvailability(target);
+            RefreshAvailability(Other(target));
+            SelectNextControl(box, forward: true, tabStopOnly: true, nested: true, wrap: true);
+        }
+
+        /// <summary>Says below the box whether its shortcut can be used.</summary>
+        private void ShowAvailability(RecordingTarget target)
+        {
+            var (mods, key) = Recorded(target);
+            string combo = FormatHotkey(mods, key);
+            string? conflict = HotkeyConflicts.Find(mods, key,
+                (letter, shift) => WindowsKeyboardLayout.GetAltGrCharacter((uint)letter, shift));
+            if (!ProbeHotkey(mods, key, target))
             {
                 SetStatus(target, $"{combo} is already used by another app or by the other ClipTyper shortcut.", Theme.Warning);
             }
@@ -817,15 +832,20 @@ namespace ClipTyper
             {
                 SetStatus(target, $"{combo} is available.", Theme.Success);
             }
-            SelectNextControl(box, forward: true, tabStopOnly: true, nested: true, wrap: true);
+        }
+
+        /// <summary>A message about a shortcut may no longer be true once the other shortcut has changed.</summary>
+        private void RefreshAvailability(RecordingTarget target)
+        {
+            if (StatusFor(target).Text != HotkeyHintText)
+            {
+                ShowAvailability(target);
+            }
         }
 
         private bool ProbeHotkey(GlobalHotkey.Modifiers mods, Keys key, RecordingTarget target)
         {
-            bool isTheOther = target == RecordingTarget.TriggerHotkey
-                ? _toggleHotkeyEnableCheckbox.Checked && mods == _recordedToggleModifiers && key == _recordedToggleKey
-                : mods == _recordedModifiers && key == _recordedKey;
-            if (isTheOther) return false;
+            if (_toggleHotkeyEnableCheckbox.Checked && (mods, key) == Recorded(Other(target))) return false;
 
             // Saving releases both shortcuts of ClipTyper before it registers the new ones
             if (_isOwnShortcut(mods, key)) return true;

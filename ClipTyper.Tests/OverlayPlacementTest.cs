@@ -266,15 +266,35 @@ namespace ClipTyper.Tests
             WithOverlay(_ => { }, (overlay, settings) =>
             {
                 var stored = (settings.OverlayX, settings.OverlayY, settings.OverlayScalePercent);
-                int size = overlay.Width;
+                Rectangle place = overlay.Bounds;
 
-                overlay.ApplyScale(200, save: false);
-                Assert.True(overlay.Width > size);
+                for (int percent = settings.OverlayScalePercent + 1; percent <= 200; percent++) // the slider on its way
+                {
+                    overlay.ApplyScale(percent, save: false);
+                }
+                Assert.True(overlay.Width > place.Width);
                 Assert.Equal(stored, (settings.OverlayX, settings.OverlayY, settings.OverlayScalePercent));
 
                 overlay.ApplyScale(settings.OverlayScalePercent, save: false);
-                Assert.Equal(size, overlay.Width);
-                Assert.InRange(overlay.Top, stored.OverlayY - 1, stored.OverlayY + 1);
+                Assert.Equal(place, overlay.Bounds);
+            });
+        }
+
+        [Fact]
+        public void Overlay_InACorner_IsBackAtItsPlaceAfterAPreview()
+        {
+            int visible = 128 * Monitors.GetDpi(Screen.PrimaryScreen!, 96) / 96 / 3;
+            WithOverlay(s => (s.OverlayX, s.OverlayY) = (Area.Right - visible, Area.Bottom - visible), (overlay, settings) =>
+            {
+                overlay.MoveToMonitor(settings.OverlayMonitorIndex); // stores the place it was corrected to
+                Rectangle place = overlay.Bounds;
+                Assert.Equal(Area.Bottom, place.Bottom);
+
+                overlay.ApplyScale(200, save: false);
+                overlay.ApplyScale(settings.OverlayScalePercent, save: false);
+                overlay.SetInitialPosition();
+
+                Assert.Equal(place, overlay.Bounds);
             });
         }
 

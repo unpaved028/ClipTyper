@@ -225,6 +225,48 @@ namespace ClipTyper.Tests
         }
 
         [Fact]
+        public void Recorder_ForgetsAClash_OnceTheOtherShortcutHasChanged()
+        {
+            var before = SettingsManager.Current.Clone();
+            try
+            {
+                SettingsManager.Current.HotkeyModifiers = (int)(Ctrl | Alt | Shift);
+                SettingsManager.Current.HotkeyKey = (int)Keys.F13;
+                SettingsManager.Current.OverlayToggleModifiers = (int)(Ctrl | Shift);
+                SettingsManager.Current.OverlayToggleKey = (int)Keys.F14;
+                SettingsManager.Current.OverlayToggleEnabled = true;
+
+                WithRecorder((form, box, focus, showsStatus) =>
+                {
+                    var overlayPage = form.Controls.OfType<TabControl>().Single().TabPages[3];
+                    var overlayBox = overlayPage.Controls.OfType<TextBox>().Single();
+                    bool overlayShows(string status) => overlayPage.Controls.OfType<Label>().Any(l => l.Text == status);
+
+                    // The user swaps the two shortcuts, one after the other
+                    focus.LostFocusOn(box);
+                    focus.GotFocusOn(overlayBox);
+                    Press(form, Keys.Control | Keys.Alt | Keys.Shift | Keys.F13);
+                    Assert.True(overlayShows("Ctrl + Alt + Shift + F13 is already used by another app or by the other ClipTyper shortcut."));
+                    focus.GotFocusOn(box);
+                    Press(form, Keys.Control | Keys.Shift | Keys.F14);
+                    Assert.True(showsStatus("Ctrl + Shift + F14 is available."));
+                    Assert.True(overlayShows("Ctrl + Alt + Shift + F13 is available."));
+
+                    // Switching the overlay shortcut off solves it too
+                    focus.GotFocusOn(box);
+                    Press(form, Keys.Control | Keys.Alt | Keys.Shift | Keys.F13);
+                    Assert.True(showsStatus("Ctrl + Alt + Shift + F13 is already used by another app or by the other ClipTyper shortcut."));
+                    overlayPage.Controls.OfType<CheckBox>().Single(c => c.Text.EndsWith("shortcut", StringComparison.Ordinal)).Checked = false;
+                    Assert.True(showsStatus("Ctrl + Alt + Shift + F13 is available."));
+                });
+            }
+            finally
+            {
+                SettingsManager.Current.CopyFrom(before);
+            }
+        }
+
+        [Fact]
         public void Recorder_LeavesTheKeysToAnotherField_WhenThatIsClicked()
         {
             WithRecorder((form, box, focus, _) =>
