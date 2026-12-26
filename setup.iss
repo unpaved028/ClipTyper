@@ -29,6 +29,8 @@ Compression=lzma
 SolidCompression=yes
 ; Runs entirely in user space (no admin rights required)
 PrivilegesRequired=lowest
+; ClipTyper.exe is an x64 program: x64 Windows, and Windows 11 on Arm with its x64 emulation
+ArchitecturesAllowed=x64compatible
 DisableWelcomePage=yes
 DisableDirPage=yes
 ; Mutex check to detect running ClipTyper process & close applications automatically
@@ -66,6 +68,9 @@ Filename: "{app}\{#MyAppExeName}"; Flags: nowait postinstall; Description: "Laun
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: IsSilent
 
 [Code]
+const
+  WM_CLOSE = $0010;
+
 function NoLaunchRequested: Boolean;
 var
   I: Integer;
@@ -86,48 +91,56 @@ begin
   Result := not WizardSilent;
 end;
 
-function InitializeSetup(): Boolean;
+// Closes a running ClipTyper. From v1.8.2 on it ends by itself when asked: typing stops and no key
+// stays pressed. Older versions, or one that does not answer, are ended by force.
+procedure CloseClipTyper;
 var
-  ResultCode: Integer;
+  Wnd: HWND;
+  Waited, ResultCode: Integer;
+begin
+  Wnd := FindWindowByWindowName('ClipTyper message window'); // SingleInstance.cs
+  if (Wnd <> 0) and PostMessage(Wnd, WM_CLOSE, 0, 0) then
+  begin
+    Waited := 0;
+    while CheckForMutexes('{#ClipTyperMutex}') and (Waited < 3000) do
+    begin
+      Sleep(100);
+      Waited := Waited + 100;
+    end;
+  end;
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(500);
+end;
+
+function InitializeSetup(): Boolean;
 begin
   Result := True;
-  // Force terminate running ClipTyper process before AppMutex check in silent mode (e.g. Winget)
+  // Silent (e.g. Winget): nobody can answer the AppMutex prompt that follows, so close ClipTyper before it
   if WizardSilent then
-  begin
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Sleep(500);
-  end
+    CloseClipTyper
   // Interactive update: offer to close the running ClipTyper instead of the "close it manually" prompt
   else if CheckForMutexes('{#ClipTyperMutex}') then
   begin
     if MsgBox(CustomMessage('CloseRunningApp'), mbConfirmation, MB_OKCANCEL) = IDOK then
-    begin
-      Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-      Sleep(500);
-    end
+      CloseClipTyper
     else
       Result := False;
   end;
 end;
 
 function InitializeUninstall(): Boolean;
-var
-  ResultCode: Integer;
 begin
   Result := True;
   // Silent uninstall (Winget / Chocolatey) cannot answer the "ClipTyper is running" prompt: close it first
   if UninstallSilent then
-  begin
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Sleep(500);
-  end;
+    CloseClipTyper;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  ResultCode: Integer;
 begin
-  // Force terminate any remaining ClipTyper process before installation to avoid locked file errors
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im ClipTyper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // Silent only: ClipTyper may have been started again in the meantime. With somebody at the screen,
+  // Setup shows its own page for programs that use the file.
+  if WizardSilent then
+    CloseClipTyper;
   Result := '';
 end;

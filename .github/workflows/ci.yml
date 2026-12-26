@@ -18,6 +18,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      - name: Check the version numbers
+        run: python tools/version.py check
+
       - name: Setup .NET
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
@@ -63,6 +66,28 @@ jobs:
           if (Test-Path $app) { throw "Silent uninstall did not remove ClipTyper.exe while ClipTyper was running" }
           if (Get-Process ClipTyper -ErrorAction SilentlyContinue) { throw "ClipTyper is still running after the silent uninstall" }
           Write-Host "OK: silent uninstall worked while ClipTyper was running"
+
+          $log = Join-Path $env:APPDATA 'ClipTyper\clip-typer.log'
+          if (-not ((Get-Content $log -Tail 1) -like '*ClipTyper stopped.')) { throw "ClipTyper was ended by force instead of closing itself" }
+          Write-Host "OK: ClipTyper closed itself when the uninstaller asked it to"
+
+      # A ClipTyper.exe that somebody has just downloaded asks before it adds anything to Windows
+      - name: Plain EXE smoke test
+        shell: pwsh
+        run: |
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $shortcut = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs\ClipTyper.lnk'
+          # Start from scratch: no settings and no entries of the installed copy
+          Remove-Item (Join-Path $env:APPDATA 'ClipTyper'), $shortcut -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-ItemProperty $runKey -Name ClipTyper -ErrorAction SilentlyContinue
+
+          Start-Process .\publish-winget\ClipTyper.exe
+          Start-Sleep -Seconds 8
+          if (-not (Get-Process ClipTyper -ErrorAction SilentlyContinue)) { throw "ClipTyper did not start" }
+          if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "ClipTyper added itself to the automatic start without asking" }
+          if (Test-Path $shortcut) { throw "ClipTyper added a Start menu shortcut without asking" }
+          Stop-Process -Name ClipTyper -Force
+          Write-Host "OK: the plain EXE added nothing without an answer"
 
       - name: Compile Inno Setup Installer (pre-release version)
         run: iscc /DMyAppVersion=9.9.9-beta1 setup.iss
