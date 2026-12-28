@@ -347,7 +347,7 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and [
 - The size of the overlay button is only a preview until you save, and what you change in the tray menu while Settings is open is kept
 - Unusual line breaks (vertical tab, form feed, NEL) are typed as line breaks instead of joining two words
 - The update check works behind a proxy that asks for your Windows sign-in
-- The installer closes a running ClipTyper properly, leaves the automatic start off if you have turned it off, and does not install on 32-bit Windows, where ClipTyper cannot run
+- The installer closes a running ClipTyper properly and without asking, leaves the automatic start off if you have turned it off, and does not install on 32-bit Windows, where ClipTyper cannot run
 
 ### v1.8.1
 **Improved**

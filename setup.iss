@@ -46,10 +46,6 @@ Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 english.FinishedLabel=Setup has finished installing [name] on your computer.%n%nClipTyper checks GitHub for a new version at most once a day. You can turn this off in Settings > General.
 german.FinishedLabel=[name] wurde auf Ihrem Computer installiert.%n%nClipTyper prüft höchstens einmal am Tag auf GitHub, ob es eine neue Version gibt. Das lässt sich in den Einstellungen unter „General“ abschalten.
 
-[CustomMessages]
-english.CloseRunningApp=ClipTyper is running. Setup will close it to install the update.%n%nClick OK to continue.
-german.CloseRunningApp=ClipTyper läuft gerade. Das Setup beendet es, um das Update zu installieren.%n%nZum Fortfahren auf OK klicken.
-
 [Files]
 Source: "publish-winget\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -149,17 +145,10 @@ end;
 function InitializeSetup(): Boolean;
 begin
   Result := True;
-  // Silent (e.g. Winget): nobody can answer the AppMutex prompt that follows, so close ClipTyper before it
-  if WizardSilent then
-    CloseClipTyper
-  // Interactive update: offer to close the running ClipTyper instead of the "close it manually" prompt
-  else if CheckForMutexes('{#ClipTyperMutex}') then
-  begin
-    if MsgBox(CustomMessage('CloseRunningApp'), mbConfirmation, MB_OKCANCEL) = IDOK then
-      CloseClipTyper
-    else
-      Result := False;
-  end;
+  // Always close a running ClipTyper without asking, silent (e.g. Winget) or not. The AppMutex prompt
+  // that follows only appears if that failed, e.g. because ClipTyper runs as administrator.
+  if WizardSilent or CheckForMutexes('{#ClipTyperMutex}') then
+    CloseClipTyper;
 end;
 
 function InitializeUninstall(): Boolean;
@@ -172,9 +161,8 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  // Silent only: ClipTyper may have been started again in the meantime. With somebody at the screen,
-  // Setup shows its own page for programs that use the file.
-  if WizardSilent then
+  // ClipTyper may have been started again in the meantime
+  if WizardSilent or CheckForMutexes('{#ClipTyperMutex}') then
     CloseClipTyper;
   Result := '';
 end;

@@ -146,6 +146,21 @@ jobs:
           if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "Setup switched the automatic start on again" }
           Write-Host "OK: Setup itself leaves the automatic start off, too"
 
+          # Setup with its windows: it closes ClipTyper without asking. Nobody clicks here, so a question
+          # would keep ClipTyper running. /LANG skips the choice of the language.
+          Start-Process $app
+          Start-Sleep -Seconds 5
+          if (-not (Get-Process ClipTyper -ErrorAction SilentlyContinue)) { throw "ClipTyper did not start" }
+          Start-Process .\ClipTyper-Setup.exe -ArgumentList '/LANG=english','/SP-'
+          $giveUpAt = (Get-Date).AddSeconds(30)
+          while ((Get-Process ClipTyper -ErrorAction SilentlyContinue) -and (Get-Date) -lt $giveUpAt) { Start-Sleep -Milliseconds 500 }
+          $running = Get-Process ClipTyper -ErrorAction SilentlyContinue
+          $setupOpen = Get-Process 'ClipTyper-Setup*' -ErrorAction SilentlyContinue
+          $setupOpen | Stop-Process -Force
+          if ($running) { throw "Setup with its windows did not close ClipTyper by itself" }
+          if (-not $setupOpen) { throw "Setup with its windows ended by itself" }
+          Write-Host "OK: Setup with its windows closes ClipTyper without asking"
+
       # Real keys and clicks, and the window of another program that they arrive in. The runner is an
       # administrator, so the test of administrator windows needs a user who is not one.
       - name: Typing smoke test
