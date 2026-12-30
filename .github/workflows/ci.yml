@@ -171,5 +171,64 @@ jobs:
           $user = [pscredential]::new('smoke', (ConvertTo-SecureString $password -AsPlainText -Force))
           ./tools/typing-smoke-test.ps1 -Exe ./publish-winget/ClipTyper.exe -NormalUser $user
 
+      # The update as users run it, with WinGet itself: v1.8.1 from the public source, then this Setup
+      # from a local manifest. By hand only: it depends on WinGet and its source being available.
+      - name: WinGet update test
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $id = 'unpaved028.ClipTyper'
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\ClipTyper\ClipTyper.exe'
+          $settings = Join-Path $env:APPDATA 'ClipTyper\settings.json'
+          $agree = '--accept-source-agreements', '--disable-interactivity'
+          Write-Host "WinGet $(winget --version)"
+
+          Get-Process ClipTyper -ErrorAction SilentlyContinue | Stop-Process -Force
+          $uninstaller = Get-ChildItem (Split-Path $app) -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($uninstaller) {
+              Start-Process $uninstaller.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+              $deadline = (Get-Date).AddSeconds(60)
+              while ((Test-Path $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          }
+          if (Test-Path $app) { throw "The copy of the earlier steps is still installed" }
+
+          winget install --id $id --exact --version 1.8.1 --source winget --accept-package-agreements @agree
+          if ($LASTEXITCODE -ne 0) { throw "winget install of v1.8.1 failed: $LASTEXITCODE" }
+          Start-Sleep -Seconds 8
+          $old = Get-Process ClipTyper -ErrorAction SilentlyContinue
+          if (-not $old) { throw "v1.8.1 is not running, so the update would prove nothing" }
+          if ((Get-Item $app).VersionInfo.ProductVersion -notlike '1.8.1*') { throw "This is not v1.8.1" }
+          $before = (Get-Content $settings -Raw | ConvertFrom-Json).KeystrokeDelayMs
+
+          $version = python tools/version.py show
+          New-Item winget-test/files, winget-test/manifest -ItemType Directory -Force | Out-Null
+          Copy-Item ClipTyper-Setup.exe winget-test/files
+          $hash = (Get-FileHash ClipTyper-Setup.exe).Hash
+          $common = "PackageIdentifier: $id`nPackageVersion: $version`nManifestVersion: 1.6.0`n"
+          Set-Content "winget-test/manifest/$id.yaml" ($common + "DefaultLocale: en-US`nManifestType: version")
+          Set-Content "winget-test/manifest/$id.locale.en-US.yaml" ($common + "PackageLocale: en-US`nPublisher: unpaved028`nPackageName: ClipTyper`nLicense: MIT`nShortDescription: Test`nManifestType: defaultLocale")
+          Set-Content "winget-test/manifest/$id.installer.yaml" ($common + "InstallerType: inno`nScope: user`nUpgradeBehavior: install`nInstallers:`n- Architecture: x64`n  InstallerUrl: http://127.0.0.1:8123/ClipTyper-Setup.exe`n  InstallerSha256: $hash`nManifestType: installer")
+          winget settings --enable LocalManifestFiles
+          winget validate --manifest winget-test/manifest
+
+          $server = Start-Process python -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','winget-test/files' -PassThru
+          try {
+              Start-Sleep -Seconds 3
+              # Without --silent, as most people type it: WinGet then starts Setup with /SILENT
+              winget upgrade --manifest winget-test/manifest --accept-package-agreements @agree
+              $result = $LASTEXITCODE
+          } finally { Stop-Process -Id $server.Id -Force }
+          if ($result -ne 0) { throw "winget upgrade failed while ClipTyper was running: $result" }
+          Start-Sleep -Seconds 8
+
+          if ((Get-FileHash $app).Hash -ne (Get-FileHash .\publish-winget\ClipTyper.exe).Hash) { throw "WinGet did not replace ClipTyper.exe" }
+          $new = @(Get-Process ClipTyper -ErrorAction SilentlyContinue)
+          if ($new.Count -ne 1 -or $new[0].Id -eq $old.Id) { throw "ClipTyper was not closed and started again" }
+          if ((Get-Content $settings -Raw | ConvertFrom-Json).KeystrokeDelayMs -ne $before) { throw "The update did not keep the settings" }
+          $list = winget list --id $id --exact @agree | Out-String
+          Write-Host $list
+          if ($list -notmatch [regex]::Escape($version)) { throw "WinGet does not list version $version" }
+          Write-Host "OK: WinGet updated a running v1.8.1 to $version without a question and started it again"
+
       - name: Compile Inno Setup Installer (pre-release version)
         run: iscc /DMyAppVersion=9.9.9-beta1 setup.iss
