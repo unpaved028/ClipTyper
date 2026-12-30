@@ -54,12 +54,16 @@ if ($Setup) {
     Set-Content "$folder/$id.locale.en-US.yaml" ($common + "PackageLocale: en-US`nPublisher: unpaved028`nPackageName: ClipTyper`nLicense: MIT`nShortDescription: Test`nManifestType: defaultLocale")
     Set-Content "$folder/$id.installer.yaml" ($common + "InstallerType: inno`nScope: user`nUpgradeBehavior: install`nInstallers:`n- Architecture: x64`n  InstallerUrl: http://127.0.0.1:8123/ClipTyper-Setup.exe`n  InstallerSha256: $hash`n  InstallerSwitches:`n    Custom: /LOG=$setupLog`nManifestType: installer")
     winget settings --enable LocalManifestFiles | Out-Null
-    # WinGet marks a file from its public source as trusted, but not one from a local manifest: SmartScreen
-    # would stop the new Setup before it starts. So switch it off on this test PC.
-    if (-not $env:CI) { throw "Only for CI: this test switches SmartScreen off" }
-    $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
-    New-Item $policy -Force | Out-Null
-    Set-ItemProperty $policy -Name EnableSmartScreen -Value 0 -Type DWord
+    # WinGet marks a checked file from its public source as "trusted zone", but one from a local manifest as
+    # "internet", and Windows would ask before it starts the new Setup. So this PC trusts the test address.
+    if (-not $env:CI) { throw "Only for CI: this test changes the security zones of Windows" }
+    $zones = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap'
+    foreach ($key in "$zones\Ranges\ClipTyperTest", "$zones\EscRanges\ClipTyperTest") {
+        New-Item $key -Force | Out-Null
+        Set-ItemProperty $key -Name ':Range' -Value '127.0.0.1'
+        Set-ItemProperty $key -Name 'http' -Value 2 -Type DWord
+    }
+    $env:SEE_MASK_NOZONECHECKS = '1'
     $server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', "`"$files`"" -PassThru -WindowStyle Hidden
     Start-Sleep -Seconds 3
     $options += '--manifest', "`"$folder`""
@@ -70,7 +74,7 @@ $options += '--accept-package-agreements', '--accept-source-agreements', '--disa
 if ($Silent) { $options += '--silent' }
 
 try {
-    $winget = Start-Process winget -ArgumentList $options -PassThru -RedirectStandardOutput (Join-Path $Results 'winget.txt') -WindowStyle Hidden
+    $winget = Start-Process winget -ArgumentList $options -PassThru -RedirectStandardOutput (Join-Path $Results 'winget.txt')
     $null = $winget.Handle # keeps the exit code
     $finished = $winget.WaitForExit($TimeoutSeconds * 1000)
     if (-not $finished) {
