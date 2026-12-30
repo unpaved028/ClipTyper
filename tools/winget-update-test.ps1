@@ -9,7 +9,7 @@ param(
     [string]$Setup,                           # ClipTyper-Setup.exe to test; empty: -To from the public source
     [switch]$Silent,                          # winget upgrade --silent
     [switch]$NotRunning,                      # close ClipTyper before the update
-    [int]$TimeoutSeconds = 90,
+    [int]$TimeoutSeconds = 60,
     [string]$Results = 'winget-results'
 )
 
@@ -40,7 +40,7 @@ $delay = $values.KeystrokeDelayMs
 Write-Host "v$From is installed and running, process $($old.Id)"
 if ($NotRunning) { $old | Stop-Process -Force; Start-Sleep -Seconds 1 }
 
-$setupLog = Join-Path $Results 'setup.log'
+$setupLog = Join-Path $Results 'setup.log' # a local manifest does not allow --log, so it names the file itself
 $options = @('upgrade')
 $server = $null
 if ($Setup) {
@@ -52,15 +52,15 @@ if ($Setup) {
     $common = "PackageIdentifier: $id`nPackageVersion: $To`nManifestVersion: 1.6.0`n"
     Set-Content "$folder/$id.yaml" ($common + "DefaultLocale: en-US`nManifestType: version")
     Set-Content "$folder/$id.locale.en-US.yaml" ($common + "PackageLocale: en-US`nPublisher: unpaved028`nPackageName: ClipTyper`nLicense: MIT`nShortDescription: Test`nManifestType: defaultLocale")
-    Set-Content "$folder/$id.installer.yaml" ($common + "InstallerType: inno`nScope: user`nUpgradeBehavior: install`nInstallers:`n- Architecture: x64`n  InstallerUrl: http://127.0.0.1:8123/ClipTyper-Setup.exe`n  InstallerSha256: $hash`nManifestType: installer")
+    Set-Content "$folder/$id.installer.yaml" ($common + "InstallerType: inno`nScope: user`nUpgradeBehavior: install`nInstallers:`n- Architecture: x64`n  InstallerUrl: http://127.0.0.1:8123/ClipTyper-Setup.exe`n  InstallerSha256: $hash`n  InstallerSwitches:`n    Custom: /LOG=$setupLog`nManifestType: installer")
     winget settings --enable LocalManifestFiles | Out-Null
     $server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', "`"$files`"" -PassThru -WindowStyle Hidden
     Start-Sleep -Seconds 3
     $options += '--manifest', "`"$folder`""
 } else {
-    $options += '--id', $id, '--exact', '--version', $To, '--source', 'winget'
+    $options += '--id', $id, '--exact', '--version', $To, '--source', 'winget', '--log', "`"$setupLog`""
 }
-$options += '--log', "`"$setupLog`"", '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'
+$options += '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'
 if ($Silent) { $options += '--silent' }
 
 try {
@@ -82,7 +82,7 @@ try {
     if (Test-Path $setupLog) { Write-Host "Log of Setup:"; Get-Content $setupLog | Write-Host }
 }
 if (-not $finished) { throw "winget upgrade from v$From to v$To did not finish" }
-if ($winget.ExitCode -ne 0) { throw "winget upgrade failed: $($winget.ExitCode)" }
+if ($winget.ExitCode -ne 0) { Get-Content (Join-Path $Results 'winget.txt') -TotalCount 12 | Write-Host; throw "winget upgrade failed: $($winget.ExitCode)" }
 
 Start-Sleep -Seconds 8
 $new = @(Get-Process ClipTyper -ErrorAction SilentlyContinue)
