@@ -31,7 +31,14 @@ namespace ClipTyper
 
         private const string HotkeyHintText = "Click the box, then press the new shortcut.";
 
+        private const int VK_LWIN = 0x5B;
+        private const int VK_RWIN = 0x5C;
+
+        private const int WM_KEYUP = 0x0101;
+        private const int WM_SYSKEYUP = 0x0105;
+
         private readonly Font _headerFont;
+        private readonly Func<GlobalHotkey.Modifiers, Keys, bool> _isOwnShortcut;
 
         // ── Controls ────────────────────────────────────────────────
         private TabControl _tabs = null!;
@@ -83,6 +90,12 @@ namespace ClipTyper
         private Button _saveBtn = null!;
         private Button _cancelBtn = null!;
 
+        // What the dialog showed when it was opened. The menu of the tray icon and the overlay shortcut can
+        // change some settings meanwhile: those are only taken from here if the user has changed them here.
+        private AppSettings _initial = new();
+        private Screen[] _screens = Array.Empty<Screen>();
+        private int _initialMonitorIndex; // stands for a monitor that is not connected, if that is the stored one
+
         // ── Hotkey recorder state ───────────────────────────────────
         private Keys _recordedKey = Keys.None;
         private GlobalHotkey.Modifiers _recordedModifiers = GlobalHotkey.Modifiers.None;
@@ -118,8 +131,13 @@ namespace ClipTyper
         /// </summary>
         public event Action<int>? LiveScaleChanged;
 
-        public SettingsForm()
+        /// <param name="isOwnShortcut">
+        /// Tells whether ClipTyper itself has registered a shortcut right now. The recorder cannot see the
+        /// difference to a shortcut of another program.
+        /// </param>
+        public SettingsForm(Func<GlobalHotkey.Modifiers, Keys, bool>? isOwnShortcut = null)
         {
+            _isOwnShortcut = isOwnShortcut ?? ((_, _) => false);
             _headerFont = new Font("Segoe UI Semibold", 10f);
             InitializeUI();
             LoadCurrentSettings();
@@ -250,7 +268,7 @@ namespace ClipTyper
 
             b.Header("Hotkey");
             _hotkeyBox = new TextBox { Size = new Size(RightEdge - ControlX, 23), ReadOnly = true, AccessibleName = "Hotkey to type the clipboard" };
-            _hotkeyBox.GotFocus += (_, _) => StartRecording(RecordingTarget.TriggerHotkey);
+            WireRecorder(_hotkeyBox, RecordingTarget.TriggerHotkey);
             b.Row("Type the clipboard", _hotkeyBox, height: 28);
             _hotkeyStatus = b.Hint(HotkeyHintText, ControlX, lines: 2);
 
@@ -388,9 +406,10 @@ namespace ClipTyper
             b.Row("Size", _scaleSlider, height: 36);
 
             _monitorComboBox = Choice(RightEdge - ControlX);
-            for (int i = 0; i < Screen.AllScreens.Length; i++)
+            _screens = Screen.AllScreens;
+            for (int i = 0; i < _screens.Length; i++)
             {
-                _monitorComboBox.Items.Add($"Monitor {i + 1}" + (Screen.AllScreens[i].Primary ? " (Primary)" : ""));
+                _monitorComboBox.Items.Add($"Monitor {i + 1}" + (_screens[i].Primary ? " (Primary)" : ""));
             }
             b.Row("Monitor", _monitorComboBox);
 
@@ -405,11 +424,15 @@ namespace ClipTyper
 
             b.Header("Show / hide shortcut");
             _toggleHotkeyEnableCheckbox = new CheckBox { Text = "Show or hide the overlay with a shortcut", AutoSize = true };
-            _toggleHotkeyEnableCheckbox.CheckedChanged += (_, _) => _toggleHotkeyBox.Enabled = _toggleHotkeyEnableCheckbox.Checked;
+            _toggleHotkeyEnableCheckbox.CheckedChanged += (_, _) =>
+            {
+                _toggleHotkeyBox.Enabled = _toggleHotkeyEnableCheckbox.Checked;
+                RefreshAvailability(RecordingTarget.TriggerHotkey);
+            };
             b.Line(_toggleHotkeyEnableCheckbox);
 
             _toggleHotkeyBox = new TextBox { Size = new Size(RightEdge - ControlX, 23), ReadOnly = true, AccessibleName = "Shortcut to show or hide the overlay" };
-            _toggleHotkeyBox.GotFocus += (_, _) => StartRecording(RecordingTarget.ToggleHotkey);
+            WireRecorder(_toggleHotkeyBox, RecordingTarget.ToggleHotkey);
             b.Row("Shortcut", _toggleHotkeyBox, height: 28);
             _toggleHotkeyStatus = b.Hint(HotkeyHintText, ControlX, lines: 2);
 
@@ -476,6 +499,7 @@ namespace ClipTyper
         private void LoadCurrentSettings()
         {
             var s = SettingsManager.Current;
+            _initial = s.Clone();
 
             // Typing
             _recordedModifiers = (GlobalHotkey.Modifiers)s.HotkeyModifiers;
@@ -514,11 +538,8 @@ namespace ClipTyper
             _overlayCheckbox.Checked = s.OverlayEnabled;
             _scaleSlider.Value = Math.Clamp(s.OverlayScalePercent, 25, 200);
             _scaleLabel.Text = $"{_scaleSlider.Value}%";
-            int monIdx = Math.Clamp(s.OverlayMonitorIndex, 0, Screen.AllScreens.Length - 1);
-            if (_monitorComboBox.Items.Count > monIdx)
-            {
-                _monitorComboBox.SelectedIndex = monIdx;
-            }
+            _monitorComboBox.SelectedIndex = Array.IndexOf(_screens, Monitors.Find(_screens, s, out _));
+            _initialMonitorIndex = _monitorComboBox.SelectedIndex;
             UpdateOverlayControls();
             _recordedToggleModifiers = (GlobalHotkey.Modifiers)s.OverlayToggleModifiers;
             _recordedToggleKey = (Keys)s.OverlayToggleKey;
@@ -571,46 +592,60 @@ namespace ClipTyper
             }
 
             bool resetPosition = _resetPositionBtn.Tag is true;
-            var current = SettingsManager.Current;
 
-            var s = new AppSettings
+            // Everything that is not edited here stays as it is now
+            var s = SettingsManager.Current.Clone();
+            s.HotkeyModifiers = (int)_recordedModifiers;
+            s.HotkeyKey = (int)_recordedKey;
+            s.KeystrokeDelayMs = _delaySlider.Value;
+            s.EnableTypingJitter = _jitterCheckbox.Checked;
+            s.TypingJitterRangeMs = (int)_jitterRangeInput.Value;
+            s.NewlineHandling = (NewlineMode)_newlineComboBox.SelectedIndex;
+            s.SanitizeInput = _sanitizeInputCheckbox.Checked;
+            s.MaxTextLengthThreshold = _maxLenEnableCheckbox.Checked ? (int)_maxLenInput.Value : 0;
+
+            if (_vkRadio.Checked != _initial.EnableVkCompatibilityMode)
             {
-                HotkeyModifiers = (int)_recordedModifiers,
-                HotkeyKey = (int)_recordedKey,
-                KeystrokeDelayMs = _delaySlider.Value,
-                EnableTypingJitter = _jitterCheckbox.Checked,
-                TypingJitterRangeMs = (int)_jitterRangeInput.Value,
-                NewlineHandling = (NewlineMode)_newlineComboBox.SelectedIndex,
-                SanitizeInput = _sanitizeInputCheckbox.Checked,
-                MaxTextLengthThreshold = _maxLenEnableCheckbox.Checked ? (int)_maxLenInput.Value : 0,
+                s.EnableVkCompatibilityMode = _vkRadio.Checked;
+            }
+            string klid = (_targetLayoutComboBox.SelectedItem as KeyboardLayoutOption)?.Klid ?? KeyboardLayouts.SameAsThisPc;
+            if (!string.Equals(klid, _initial.TargetKeyboardLayout, StringComparison.OrdinalIgnoreCase))
+            {
+                s.TargetKeyboardLayout = klid;
+            }
 
-                EnableVkCompatibilityMode = _vkRadio.Checked,
-                TargetKeyboardLayout = (_targetLayoutComboBox.SelectedItem as KeyboardLayoutOption)?.Klid ?? KeyboardLayouts.SameAsThisPc,
+            s.CredentialAutoTypeMode = (CredentialMode)_credModeComboBox.SelectedIndex;
+            s.CredentialCustomDelimiter = _customDelimiterBox.Text;
+            s.CredentialCustomTransitionKey = _customTransitionComboBox.SelectedIndex == 1 ? (ushort)0x0D : (ushort)0x09;
+            s.CredentialStageDelayMs = (int)_stageDelayInput.Value;
+            s.CredentialAutoClearClipboard = _autoClearCheckbox.Checked;
+            s.CredentialAutoClearDelaySeconds = (int)_autoClearDelayInput.Value;
 
-                CredentialAutoTypeMode = (CredentialMode)_credModeComboBox.SelectedIndex,
-                CredentialCustomDelimiter = _customDelimiterBox.Text,
-                CredentialCustomTransitionKey = _customTransitionComboBox.SelectedIndex == 1 ? (ushort)0x0D : (ushort)0x09,
-                CredentialStageDelayMs = (int)_stageDelayInput.Value,
-                CredentialAutoClearClipboard = _autoClearCheckbox.Checked,
-                CredentialAutoClearDelaySeconds = (int)_autoClearDelayInput.Value,
+            if (_overlayCheckbox.Checked != _initial.OverlayEnabled)
+            {
+                s.OverlayEnabled = _overlayCheckbox.Checked;
+            }
+            if (_scaleSlider.Value != _initial.OverlayScalePercent)
+            {
+                s.OverlayScalePercent = _scaleSlider.Value;
+            }
+            if (_monitorComboBox.SelectedIndex != _initialMonitorIndex)
+            {
+                s.OverlayMonitorIndex = _monitorComboBox.SelectedIndex;
+                s.OverlayMonitorId = Monitors.GetId(_screens[_monitorComboBox.SelectedIndex]);
+            }
+            s.OverlayToggleEnabled = _toggleHotkeyEnableCheckbox.Checked;
+            s.OverlayToggleModifiers = (int)_recordedToggleModifiers;
+            s.OverlayToggleKey = (int)_recordedToggleKey;
 
-                OverlayEnabled = _overlayCheckbox.Checked,
-                OverlayScalePercent = _scaleSlider.Value,
-                OverlayMonitorIndex = _monitorComboBox.SelectedIndex >= 0 ? _monitorComboBox.SelectedIndex : 0,
-                OverlayToggleEnabled = _toggleHotkeyEnableCheckbox.Checked,
-                OverlayToggleModifiers = (int)_recordedToggleModifiers,
-                OverlayToggleKey = (int)_recordedToggleKey,
-
-                Theme = (AppTheme)Math.Max(0, _themeComboBox.SelectedIndex),
-                AutoStartEnabled = _autostartCheckbox?.Checked ?? current.AutoStartEnabled,
-                AutoUpdateCheckEnabled = _autoUpdateCheckbox.Checked,
-                SoundFeedbackEnabled = _soundFeedbackCheckbox.Checked,
-                EnableDiagnosticLogging = _loggingCheckbox.Checked,
-
-                // Not edited here: keep as they are
-                LastUpdateCheckUtc = current.LastUpdateCheckUtc,
-                LastRunVersion = current.LastRunVersion
-            };
+            s.Theme = (AppTheme)Math.Max(0, _themeComboBox.SelectedIndex);
+            if (_autostartCheckbox != null && _autostartCheckbox.Checked != _initial.AutoStartEnabled)
+            {
+                s.AutoStartEnabled = _autostartCheckbox.Checked;
+            }
+            s.AutoUpdateCheckEnabled = _autoUpdateCheckbox.Checked;
+            s.SoundFeedbackEnabled = _soundFeedbackCheckbox.Checked;
+            s.EnableDiagnosticLogging = _loggingCheckbox.Checked;
 
             SettingsSaved?.Invoke(s, resetPosition);
             DialogResult = DialogResult.OK;
@@ -621,6 +656,23 @@ namespace ClipTyper
 
         private TextBox BoxFor(RecordingTarget target) => target == RecordingTarget.TriggerHotkey ? _hotkeyBox : _toggleHotkeyBox;
         private Label StatusFor(RecordingTarget target) => target == RecordingTarget.TriggerHotkey ? _hotkeyStatus : _toggleHotkeyStatus;
+        private static RecordingTarget Other(RecordingTarget target) => target == RecordingTarget.TriggerHotkey ? RecordingTarget.ToggleHotkey : RecordingTarget.TriggerHotkey;
+        private (GlobalHotkey.Modifiers Mods, Keys Key) Recorded(RecordingTarget target) => target == RecordingTarget.TriggerHotkey
+            ? (_recordedModifiers, _recordedKey)
+            : (_recordedToggleModifiers, _recordedToggleKey);
+
+        private void WireRecorder(TextBox box, RecordingTarget target)
+        {
+            box.GotFocus += (_, _) => StartRecording(target);
+            box.Click += (_, _) => StartRecording(target); // after Esc the box still has the focus
+            box.LostFocus += (_, _) =>
+            {
+                if (_recordingTarget == target)
+                {
+                    StopRecording(restoreText: true); // another field or window was clicked: it gets the keys now
+                }
+            };
+        }
 
         private void StartRecording(RecordingTarget target)
         {
@@ -642,9 +694,8 @@ namespace ClipTyper
             _recordingTarget = RecordingTarget.None;
             if (restoreText)
             {
-                BoxFor(target).Text = target == RecordingTarget.TriggerHotkey
-                    ? FormatHotkey(_recordedModifiers, _recordedKey)
-                    : FormatHotkey(_recordedToggleModifiers, _recordedToggleKey);
+                var (mods, key) = Recorded(target);
+                BoxFor(target).Text = FormatHotkey(mods, key);
                 SetStatus(target, HotkeyHintText, Theme.Hint);
             }
         }
@@ -656,13 +707,12 @@ namespace ClipTyper
                 return base.ProcessCmdKey(ref msg, keyData);
             }
 
-            var target = _recordingTarget;
-            var box = BoxFor(target);
             Keys keyCode = keyData & Keys.KeyCode;
             bool hasCtrlOrAlt = (keyData & (Keys.Control | Keys.Alt)) != 0;
+            var mods = PressedModifiers(keyData);
 
-            // Esc cancels; Enter without Ctrl/Alt keeps the old shortcut
-            if (keyCode == Keys.Escape || (keyCode == Keys.Enter && !hasCtrlOrAlt && (keyData & Keys.Shift) == 0))
+            // Esc cancels; Enter on its own keeps the old shortcut
+            if (keyCode == Keys.Escape || (keyCode == Keys.Enter && mods == GlobalHotkey.Modifiers.None))
             {
                 StopRecording(restoreText: true);
                 return true;
@@ -675,22 +725,65 @@ namespace ClipTyper
                 return base.ProcessCmdKey(ref msg, keyData);
             }
 
-            if (keyCode == Keys.ControlKey || keyCode == Keys.ShiftKey || keyCode == Keys.Menu)
+            // Wait for the actual key. The last two are no keys: an input method or another program is typing.
+            if (keyCode is Keys.ControlKey or Keys.ShiftKey or Keys.Menu or Keys.LWin or Keys.RWin
+                or Keys.ProcessKey or Keys.Packet)
             {
-                return true; // wait for the actual key
+                return true;
             }
 
-            GlobalHotkey.Modifiers mods = GlobalHotkey.Modifiers.None;
+            Record(mods, keyCode);
+            return true;
+        }
+
+        /// <summary>Print Screen: Windows only reports that it was released.</summary>
+        protected override bool ProcessKeyPreview(ref Message m)
+        {
+            if (_recordingTarget != RecordingTarget.None && m.Msg is WM_KEYUP or WM_SYSKEYUP && (Keys)m.WParam == Keys.PrintScreen)
+            {
+                Record(PressedModifiers(ModifierKeys), Keys.PrintScreen);
+                return true;
+            }
+            return base.ProcessKeyPreview(ref m);
+        }
+
+        private static GlobalHotkey.Modifiers PressedModifiers(Keys keyData)
+        {
+            var mods = GlobalHotkey.Modifiers.None;
             if ((keyData & Keys.Control) != 0) mods |= GlobalHotkey.Modifiers.Control;
             if ((keyData & Keys.Alt) != 0) mods |= GlobalHotkey.Modifiers.Alt;
             if ((keyData & Keys.Shift) != 0) mods |= GlobalHotkey.Modifiers.Shift;
-            Keys baseKey = keyData & ~Keys.Modifiers;
+            if (WindowsInputBackend.Instance.IsKeyDown(VK_LWIN) || WindowsInputBackend.Instance.IsKeyDown(VK_RWIN))
+            {
+                mods |= GlobalHotkey.Modifiers.Win; // not part of the key data
+            }
+            return mods;
+        }
+
+        /// <summary>
+        /// Takes a shortcut that ClipTyper has registered itself: Windows reports it to the tray window, not to
+        /// this dialog. Returns false if the dialog is not waiting for a shortcut.
+        /// </summary>
+        public bool RecordRegisteredShortcut(GlobalHotkey.Modifiers mods, Keys key)
+        {
+            if (_recordingTarget == RecordingTarget.None)
+            {
+                return false;
+            }
+            Record(mods, key);
+            return true;
+        }
+
+        private void Record(GlobalHotkey.Modifiers mods, Keys baseKey)
+        {
+            var target = _recordingTarget;
+            var box = BoxFor(target);
 
             // TD-66: Require at least one modifier, so keys like F1 or F5 are never taken system-wide
             if (mods == GlobalHotkey.Modifiers.None)
             {
-                SetStatus(target, "Use Ctrl, Alt or Shift together with a key.", Theme.Warning);
-                return true;
+                SetStatus(target, "Use Ctrl, Alt, Shift or Win together with a key.", Theme.Warning);
+                return;
             }
 
             foreach (var blocked in BlockedCombos)
@@ -698,11 +791,10 @@ namespace ClipTyper
                 if (mods == blocked.mod && baseKey == blocked.key)
                 {
                     SetStatus(target, $"{FormatHotkey(mods, baseKey)} is reserved and cannot be used.", Theme.Warning);
-                    return true;
+                    return;
                 }
             }
 
-            bool isFree = ProbeHotkey(mods, baseKey, target);
             if (target == RecordingTarget.TriggerHotkey)
             {
                 _recordedModifiers = mods;
@@ -714,46 +806,49 @@ namespace ClipTyper
                 _recordedToggleKey = baseKey;
             }
 
-            string combo = FormatHotkey(mods, baseKey);
-            box.Text = combo;
+            box.Text = FormatHotkey(mods, baseKey);
             StopRecording(restoreText: false);
-            if (isFree)
-            {
-                SetStatus(target, $"{combo} is available.", Theme.Success);
-            }
-            else
+            ShowAvailability(target);
+            RefreshAvailability(Other(target));
+            SelectNextControl(box, forward: true, tabStopOnly: true, nested: true, wrap: true);
+        }
+
+        /// <summary>Says below the box whether its shortcut can be used.</summary>
+        private void ShowAvailability(RecordingTarget target)
+        {
+            var (mods, key) = Recorded(target);
+            string combo = FormatHotkey(mods, key);
+            string? conflict = HotkeyConflicts.Find(mods, key,
+                (letter, shift) => WindowsKeyboardLayout.GetAltGrCharacter((uint)letter, shift));
+            if (!ProbeHotkey(mods, key, target))
             {
                 SetStatus(target, $"{combo} is already used by another app or by the other ClipTyper shortcut.", Theme.Warning);
             }
-            SelectNextControl(box, forward: true, tabStopOnly: true, nested: true, wrap: true);
-            return true;
+            else if (conflict != null)
+            {
+                SetStatus(target, $"Available, but {conflict}", Theme.Warning);
+            }
+            else
+            {
+                SetStatus(target, $"{combo} is available.", Theme.Success);
+            }
+        }
+
+        /// <summary>A message about a shortcut may no longer be true once the other shortcut has changed.</summary>
+        private void RefreshAvailability(RecordingTarget target)
+        {
+            if (StatusFor(target).Text != HotkeyHintText)
+            {
+                ShowAvailability(target);
+            }
         }
 
         private bool ProbeHotkey(GlobalHotkey.Modifiers mods, Keys key, RecordingTarget target)
         {
-            var currentSettings = SettingsManager.Current;
-            if (target == RecordingTarget.TriggerHotkey)
-            {
-                if (mods == _recordedToggleModifiers && key == _recordedToggleKey)
-                {
-                    return false;
-                }
-                if ((int)mods == currentSettings.HotkeyModifiers && (int)key == currentSettings.HotkeyKey)
-                {
-                    return true; // registered by ClipTyper itself
-                }
-            }
-            else if (target == RecordingTarget.ToggleHotkey)
-            {
-                if (mods == _recordedModifiers && key == _recordedKey)
-                {
-                    return false;
-                }
-                if ((int)mods == currentSettings.OverlayToggleModifiers && (int)key == currentSettings.OverlayToggleKey)
-                {
-                    return true;
-                }
-            }
+            if (_toggleHotkeyEnableCheckbox.Checked && (mods, key) == Recorded(Other(target))) return false;
+
+            // Saving releases both shortcuts of ClipTyper before it registers the new ones
+            if (_isOwnShortcut(mods, key)) return true;
 
             bool registered = RegisterHotKey(Handle, ProbeHotkeyId, (uint)mods, (uint)key);
             if (registered)
@@ -774,7 +869,7 @@ namespace ClipTyper
 
             if (key != Keys.None)
             {
-                parts.Add(key.ToString());
+                parts.Add(KeyNames.Get(key));
             }
 
             return parts.Count > 0 ? string.Join(" + ", parts) : "None";

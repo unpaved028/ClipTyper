@@ -11,10 +11,9 @@ Source of the `cliptyper` package on the Chocolatey Community Repository.
 
 ## Updating for a release
 
-1. `cliptyper.nuspec`: `version`, `releaseNotes` link.
-2. `tools/chocolateyinstall.ps1`: version in `url64bit`, `checksum64` from the `ClipTyper-Setup.exe` line of the release's `SHA256SUMS.txt`.
-3. Test in a clean VM or Windows Sandbox from `packaging/chocolatey/cliptyper`:
+1. `python tools/version.py published <version> SHA256SUMS.txt` with the file from the release. It updates `cliptyper.nuspec` and `tools/chocolateyinstall.ps1` together with the Scoop manifest, the README and the website.
+2. Test in a clean VM or Windows Sandbox from `packaging/chocolatey/cliptyper`:
    `choco pack`, then `choco install cliptyper -s . -y`, start ClipTyper, then `choco uninstall cliptyper -y`.
-4. Push (maintainer account and API key):
+3. Push (maintainer account and API key):
    `choco push cliptyper.<version>.nupkg --source https://push.chocolatey.org/`
-5. Moderation takes days to weeks; automated validation, verification and VirusTotal checks run first.
+4. Moderation takes days to weeks; automated validation, verification and VirusTotal checks run first.

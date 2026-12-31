@@ -1,10 +1,9 @@
 using System;
 using System.Drawing;
-using System.IO;
+using System.Linq;
 using System.Reflection;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace ClipTyper
 {
@@ -20,12 +19,11 @@ namespace ClipTyper
         private const int BaseSize         = 128;  // Base size in pixels (100% scale at 96 DPI)
 
         // ── Peek / animation constants ──────────────────────────────
-        private const int EdgeThreshold    = 10;   // px — considered "at edge"
-        private const int SnapThreshold    = 20;   // px — snap to edge on drag release
         private const double OpacityNormal = 0.7;
         private const double OpacityHover  = 0.95;
         private const int AnimationStepMs  = 15;   // Timer interval for slide animation
         private const int AnimationTotalMs = 200;  // Total slide duration
+        private const int DisplayChangeDelayMs = 1000;  // monitors settle, then the overlay is placed
 
         // ── Fields ──────────────────────────────────────────────────
         private Icon? _overlayIcon128;   // 128×128 from media/ClipTyper_128.ico
@@ -37,36 +35,28 @@ namespace ClipTyper
         private bool _isDragging;
         private Point _dragOffset;
         private bool _hasDragged;
+        private bool _isSecondClick;      // of a double-click
         private Point _dragStartScreenPos;
 
-        // Peek animation & clipping
-        private System.Windows.Forms.Timer _peekTimer = null!;
-        private int _peekTarget;       // target coordinate for slide animation
-        private int _peekStep;         // pixels per timer tick
-        private bool _isPeeking;       // true when parked at edge in peek mode
-        
-        private enum PeekEdge
-        {
-            None,
-            Left,
-            Right,
-            Top,
-            Bottom
-        }
-        private PeekEdge _currentPeekEdge = PeekEdge.None;
-        
-        private int _peekHiddenX;      // X position when hidden behind edge
-        private int _peekVisibleX;     // X position when fully visible
-        private int _peekHiddenY;      // Y position when hidden behind edge
-        private int _peekVisibleY;     // Y position when fully visible
+        // Place: the monitor the overlay belongs to, and the edge it is parked at (see OverlayPlacement)
+        private Screen _screen;
+        private ScreenEdge _edge = ScreenEdge.None;
+        private int _scalePercent;
+        private bool _placeIsTemporary;   // its own monitor is not connected: do not overwrite the stored place
+        private System.Windows.Forms.Timer _displayChangeTimer = null!;
 
-        // Focus tracking — polls the foreground window so we know where to
-        // return focus when the overlay is clicked.
+        // Slide animation at an edge
+        private System.Windows.Forms.Timer _peekTimer = null!;
+        private Point _slideTarget;
+        private int _slideStep;           // pixels per timer tick
+
+        // Focus tracking — polls the foreground window so we know which window to type into when the
+        // overlay is clicked while a window of ClipTyper is active.
         private System.Windows.Forms.Timer _focusTracker = null!;
         private IntPtr _lastForegroundWindow = IntPtr.Zero;
 
         // Callbacks for clip-typing and cancellation
-        private readonly Action _triggerClipType;
+        private readonly Action<IntPtr> _triggerClipType;
         private readonly Action? _stopTyping;
         private readonly Func<bool>? _isTypingQuery;
         private ToolStripMenuItem? _stopTypingMenuItem;
@@ -74,6 +64,12 @@ namespace ClipTyper
 
         // Initialization state
         private bool _isInitialized;
+
+        /// <summary>
+        /// Raised when Windows, Setup or another program asks ClipTyper to end.
+        /// </summary>
+        public event Action? CloseRequested;
+        private readonly Action _raiseCloseRequested;
 
         /// <summary>
         /// Raised when the user selects "Hide Overlay" from the context menu.
@@ -88,7 +84,8 @@ namespace ClipTyper
         // ── Constructor ─────────────────────────────────────────────
 
         /// <param name="triggerClipType">
-        /// Callback to invoke when the user clicks the overlay to start typing.
+        /// Callback to invoke when the user clicks the overlay to start typing, with the window to type
+        /// into (zero if none is known).
         /// </param>
         /// <param name="onStopTyping">
         /// Optional callback to invoke when user requests typing cancellation from the overlay.
@@ -96,17 +93,20 @@ namespace ClipTyper
         /// <param name="isTypingQuery">
         /// Optional callback querying whether typing is actively running.
         /// </param>
-        public OverlayForm(Action triggerClipType, Action? onStopTyping = null, Func<bool>? isTypingQuery = null)
+        public OverlayForm(Action<IntPtr> triggerClipType, Action? onStopTyping = null, Func<bool>? isTypingQuery = null)
         {
             _triggerClipType = triggerClipType;
             _stopTyping = onStopTyping;
             _isTypingQuery = isTypingQuery;
+            _raiseCloseRequested = () => CloseRequested?.Invoke();
+            _screen = Monitors.Find(Screen.AllScreens, SettingsManager.Current, out _);
             InitializeForm();
             InitializeIcon();
             ApplyScale(SettingsManager.Current.OverlayScalePercent);
             InitializeContextMenu();
             InitializeFocusTracker();
             InitializePeekTimer();
+            InitializeDisplayChangeHandling();
             _isInitialized = true;
         }
 
@@ -354,14 +354,27 @@ namespace ClipTyper
                 _stopTypingMenuItem.Visible = isTypingActive;
                 _stopTypingSeparator.Visible = isTypingActive;
             };
+
+            // The overlay stays pulled out while its menu is open. The mouse has usually left it by the
+            // end, and nothing would report that again.
+            _overlayMenu.Closed += (s, e) =>
+            {
+                if (!IsHandleCreated || Disposing || IsDisposed) return;
+                BeginInvoke(new Action(() =>
+                {
+                    if (!IsDisposed && !Bounds.Contains(Cursor.Position))
+                    {
+                        OnMouseLeaveOverlay(this, EventArgs.Empty);
+                    }
+                }));
+            };
         }
 
         private void PopulateMonitorMenu(ToolStripMenuItem monitorMenu)
         {
             monitorMenu.DropDownItems.Clear();
             var screens = Screen.AllScreens;
-            var currentScreen = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2));
-            int currentScreenIndex = Array.IndexOf(screens, currentScreen);
+            int currentScreenIndex = Array.IndexOf(screens, _screen);
 
             for (int i = 0; i < screens.Length; i++)
             {
@@ -402,23 +415,24 @@ namespace ClipTyper
             }
         }
 
-        /// <summary>
-        /// Polls the foreground window every 250ms and stores the handle
-        /// of the last window that is NOT a ClipTyper window. This is used
-        /// for focus restoration when the overlay is clicked.
-        /// </summary>
         private void InitializeFocusTracker()
         {
             _focusTracker = new System.Windows.Forms.Timer { Interval = 250 };
-            _focusTracker.Tick += (_, _) =>
-            {
-                var fg = NativeMethods.GetForegroundWindow();
-                if (fg != IntPtr.Zero && fg != Handle)
-                {
-                    _lastForegroundWindow = fg;
-                }
-            };
+            _focusTracker.Tick += (_, _) => RememberForegroundWindow();
             _focusTracker.Start();
+        }
+
+        /// <summary>
+        /// Stores the active window. Settings, About and ClipTyper's questions are never the place to
+        /// type into: while one of them is active, the window before it stays remembered.
+        /// </summary>
+        private void RememberForegroundWindow()
+        {
+            var window = NativeMethods.GetForegroundWindow();
+            if (window != IntPtr.Zero && !NativeMethods.IsOwnWindow(window))
+            {
+                _lastForegroundWindow = window;
+            }
         }
 
         private void InitializePeekTimer()
@@ -427,12 +441,36 @@ namespace ClipTyper
             _peekTimer.Tick += OnPeekTimerTick;
         }
 
+        /// <summary>
+        /// Docking, undocking or a new resolution: put the overlay back where it belongs, or on another
+        /// monitor as long as its own one is missing.
+        /// </summary>
+        private void InitializeDisplayChangeHandling()
+        {
+            _displayChangeTimer = new System.Windows.Forms.Timer { Interval = DisplayChangeDelayMs };
+            _displayChangeTimer.Tick += (_, _) =>
+            {
+                _displayChangeTimer.Stop();
+                if (!_isDragging)
+                {
+                    SetInitialPosition();
+                }
+            };
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        }
+
+        private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+        {
+            // Restarted with every change: monitors come one by one, and Windows moves windows meanwhile
+            _displayChangeTimer.Stop();
+            _displayChangeTimer.Start();
+        }
+
         // ── Public methods ──────────────────────────────────────────
 
         /// <summary>
-        /// Sets the overlay position. If coordinates are -1 (default),
-        /// positions at the right edge of the configured screen, vertically centered.
-        /// Validates that the position is within screen bounds.
+        /// Puts the overlay at its stored place. Without one (coordinates -1), or when that place cannot
+        /// be reached at the moment, it goes to the right edge, vertically centered.
         /// </summary>
         public void SetInitialPosition()
         {
@@ -450,34 +488,32 @@ namespace ClipTyper
                 }
             }
 
-            if (settings.OverlayX == -1 || settings.OverlayY == -1)
+            var stored = new Point(settings.OverlayX, settings.OverlayY);
+            bool hasStoredPlace = stored.X != -1 && stored.Y != -1;
+            bool isMonitorIdKnown = settings.OverlayMonitorId.Length > 0;
+            bool IsStoredPlaceOn(Screen screen) =>
+                hasStoredPlace && OverlayPlacement.IsReachable(new Rectangle(stored, SizeOn(screen)), screen.WorkingArea);
+
+            var screens = Screen.AllScreens;
+            _screen = Monitors.Find(screens, settings, out bool isStoredMonitor);
+
+            // Up to v1.8.1 the monitor was stored by its number, and at an inner edge as the next monitor
+            if (!isMonitorIdKnown && hasStoredPlace && !IsStoredPlaceOn(_screen) &&
+                screens.FirstOrDefault(IsStoredPlaceOn) is Screen match)
             {
-                MoveToDefaultPosition();
-                return;
+                _screen = match;
+                isStoredMonitor = true;
             }
 
-            // Validate stored position against current screen configuration
-            var pos = new Point(settings.OverlayX, settings.OverlayY);
-            bool isOnScreen = false;
-            foreach (var screen in Screen.AllScreens)
-            {
-                // Check if the overlay center is within any screen's bounds
-                var center = new Point(pos.X + Width / 2, pos.Y + Height / 2);
-                if (screen.WorkingArea.Contains(center))
-                {
-                    isOnScreen = true;
-                    break;
-                }
-            }
+            bool useStoredPlace = IsStoredPlaceOn(_screen);
+            _placeIsTemporary = !isStoredMonitor || (hasStoredPlace && !useStoredPlace);
 
-            if (isOnScreen)
+            Size size = SizeOn(_screen);
+            PlaceAt(new Rectangle(useStoredPlace ? stored : OverlayPlacement.Default(size, _screen.WorkingArea), size));
+
+            if (!_placeIsTemporary && (!hasStoredPlace || !isMonitorIdKnown))
             {
-                Location = pos;
-                CheckPeekMode();
-            }
-            else
-            {
-                MoveToDefaultPosition();
+                SavePosition();
             }
         }
 
@@ -487,19 +523,11 @@ namespace ClipTyper
         /// </summary>
         public void MoveToDefaultPosition()
         {
-            var screens = Screen.AllScreens;
-            int index = SettingsManager.Current.OverlayMonitorIndex;
-            if (index < 0 || index >= screens.Length)
-            {
-                index = 0;
-            }
-            var targetScreen = screens[index];
-            var workArea = targetScreen.WorkingArea;
-            int x = workArea.Right - (int)(Width * 0.3); // 30% visible
-            int y = workArea.Top + (workArea.Height - Height) / 2;
-            Location = new Point(x, y);
+            _screen = Monitors.Find(Screen.AllScreens, SettingsManager.Current, out _);
+            _placeIsTemporary = false;
+            Size size = SizeOn(_screen);
+            PlaceAt(new Rectangle(OverlayPlacement.Default(size, _screen.WorkingArea), size));
             SavePosition();
-            CheckPeekMode();
         }
 
         /// <summary>
@@ -513,19 +541,13 @@ namespace ClipTyper
             {
                 index = 0;
             }
-            var targetScreen = screens[index];
-            var currentScreen = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2));
 
-            double relX = (double)(Left + Width / 2 - currentScreen.WorkingArea.Left) / currentScreen.WorkingArea.Width;
-            double relY = (double)(Top + Height / 2 - currentScreen.WorkingArea.Top) / currentScreen.WorkingArea.Height;
-
-            int newCenterX = targetScreen.WorkingArea.Left + (int)(relX * targetScreen.WorkingArea.Width);
-            int newCenterY = targetScreen.WorkingArea.Top + (int)(relY * targetScreen.WorkingArea.Height);
-
-            Location = new Point(newCenterX - Width / 2, newCenterY - Height / 2);
-            SettingsManager.Current.OverlayMonitorIndex = index;
+            Rectangle from = _screen.WorkingArea;
+            _screen = screens[index];
+            _placeIsTemporary = false;
+            Size size = SizeOn(_screen);
+            PlaceAt(new Rectangle(OverlayPlacement.MoveToArea(Bounds, _edge, from, _screen.WorkingArea, size), size));
             SavePosition();
-            CheckPeekMode();
         }
 
         /// <summary>
@@ -533,37 +555,53 @@ namespace ClipTyper
         /// Preserves the overlay's anchor position so it stays visually
         /// in the same spot after resizing.
         /// </summary>
-        public void ApplyScale(int scalePercent)
+        /// <param name="scalePercent">Size in percent of the base size.</param>
+        /// <param name="save">False for a preview: nothing is stored.</param>
+        public void ApplyScale(int scalePercent, bool save = true)
         {
-            int formSize = BaseSize * scalePercent * DeviceDpi / (100 * 96);
-            formSize = Math.Clamp(formSize, 32, 1024);
+            _scalePercent = scalePercent;
+            ApplySize();
+            if (save && _isInitialized)
+            {
+                SavePosition();
+            }
+        }
 
-            // Preserve anchor point before resizing
-            int oldWidth = Width;
-            int oldHeight = Height;
-            bool hadSize = oldWidth > 0 && oldHeight > 0;
-            int centerX = Left + oldWidth / 2;
-            int centerY = Top + oldHeight / 2;
+        // ── Size and place ──────────────────────────────────────────
 
-            Size = new Size(formSize, formSize);
+        /// <summary>
+        /// Size for the scaling of the overlay's own monitor. DeviceDpi would be wrong here: it is the
+        /// scaling of the monitor most of the window is on, at an inner edge the next one.
+        /// </summary>
+        private Size SizeOn(Screen screen)
+        {
+            int size = BaseSize * _scalePercent * Monitors.GetDpi(screen, fallback: DeviceDpi) / (100 * 96);
+            size = Math.Clamp(size, 32, 1024);
+            return new Size(size, size);
+        }
+
+        /// <summary>Resizes around the center; at an edge the overlay stays parked there.</summary>
+        private void ApplySize()
+        {
+            Size size = SizeOn(_screen);
+            // Each half rounded on its own: the center does not wander, however many steps the slider makes
+            var resized = new Rectangle(new Point(Left + Width / 2 - size.Width / 2, Top + Height / 2 - size.Height / 2), size);
+            Bounds = new Rectangle(OverlayPlacement.Parked(resized, _edge, _screen.WorkingArea), size);
             UpdateIconImage();
+        }
 
-            if (!_isInitialized || !hadSize) return; // First call during init, no reposition/saving needed
-
-            // Reposition to keep the same visual anchor
-            if (_isPeeking)
+        /// <summary>Places the overlay on its monitor and parks it if that is at an edge.</summary>
+        private void PlaceAt(Rectangle bounds, int edgeThreshold = OverlayPlacement.EdgeThreshold)
+        {
+            bool sizeChanges = bounds.Size != Size;
+            _peekTimer.Stop();
+            _edge = OverlayPlacement.FindEdge(bounds, _screen.WorkingArea, edgeThreshold);
+            Bounds = new Rectangle(OverlayPlacement.Parked(bounds, _edge, _screen.WorkingArea), bounds.Size);
+            UpdateClippingRegion();
+            if (sizeChanges)
             {
-                // At an edge — recalculate peek positions for new size
-                CheckPeekMode();
+                UpdateIconImage();
             }
-            else
-            {
-                // Free-floating — keep center position stable
-                Left = centerX - Width / 2;
-                Top = centerY - Height / 2;
-            }
-
-            SavePosition();
         }
 
         // ── Drag & Drop ─────────────────────────────────────────────
@@ -576,6 +614,7 @@ namespace ClipTyper
                 _dragOffset = e.Location;
                 _dragStartScreenPos = Cursor.Position;
                 _hasDragged = false;
+                _isSecondClick = e.Clicks > 1;
             }
             else if (e.Button == MouseButtons.Right)
             {
@@ -594,6 +633,9 @@ namespace ClipTyper
                     Math.Abs(currentScreenPos.Y - _dragStartScreenPos.Y) >= SystemInformation.DragSize.Height)
                 {
                     _hasDragged = true;
+                    _peekTimer.Stop();
+                    _edge = ScreenEdge.None; // free while it is dragged, also across other monitors
+                    UpdateClippingRegion();
                 }
             }
 
@@ -608,16 +650,19 @@ namespace ClipTyper
         {
             if (e.Button != MouseButtons.Left) return;
 
-            bool wasClick = !_hasDragged;
+            // The second click of a double-click would stop what the first one has just started
+            bool wasClick = !_hasDragged && !_isSecondClick;
 
             if (_isDragging)
             {
                 _isDragging = false;
                 if (_hasDragged)
                 {
-                    SnapToEdgeIfClose();
+                    _screen = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2));
+                    _placeIsTemporary = false;
+                    ApplySize(); // the monitor may have another scaling
+                    PlaceAt(Bounds, OverlayPlacement.SnapThreshold);
                     SavePosition();
-                    CheckPeekMode();
                 }
             }
 
@@ -642,26 +687,9 @@ namespace ClipTyper
             // steal focus from the target window. The cursor stays in whatever
             // input field was active (password box, RDP session, etc.).
             //
-            // As a safety net, if the foreground window changed for any reason,
-            // we restore it explicitly.
-
-            var targetWindow = _lastForegroundWindow;
-
-            Task.Run(() =>
-            {
-                // Brief pause to let the mouse-up event finish
-                Thread.Sleep(150);
-
-                // Safety net: if focus somehow shifted, force it back
-                var currentFg = NativeMethods.GetForegroundWindow();
-                if (targetWindow != IntPtr.Zero && currentFg != targetWindow)
-                {
-                    NativeMethods.ForceForegroundWindow(targetWindow);
-                    Thread.Sleep(300);
-                }
-
-                _triggerClipType();
-            });
+            // The window that is active at this moment counts, not the one of the last timer tick.
+            RememberForegroundWindow();
+            _triggerClipType(_lastForegroundWindow);
         }
 
         // ── Peek / Slide animation ──────────────────────────────────
@@ -670,17 +698,9 @@ namespace ClipTyper
         {
             Opacity = OpacityHover;
 
-            if (_isPeeking)
+            if (_edge != ScreenEdge.None)
             {
-                // Slide in from edge
-                if (_currentPeekEdge == PeekEdge.Left || _currentPeekEdge == PeekEdge.Right)
-                {
-                    SlideToPosition(_peekVisibleX);
-                }
-                else if (_currentPeekEdge == PeekEdge.Top || _currentPeekEdge == PeekEdge.Bottom)
-                {
-                    SlideToPosition(_peekVisibleY);
-                }
+                SlideTo(OverlayPlacement.PulledOut(Bounds, _edge, _screen.WorkingArea));
             }
         }
 
@@ -691,164 +711,48 @@ namespace ClipTyper
 
             Opacity = OpacityNormal;
 
-            if (_isPeeking)
+            if (_edge != ScreenEdge.None)
             {
-                // Slide back behind edge
-                if (_currentPeekEdge == PeekEdge.Left || _currentPeekEdge == PeekEdge.Right)
-                {
-                    SlideToPosition(_peekHiddenX);
-                }
-                else if (_currentPeekEdge == PeekEdge.Top || _currentPeekEdge == PeekEdge.Bottom)
-                {
-                    SlideToPosition(_peekHiddenY);
-                }
+                SlideTo(OverlayPlacement.Parked(Bounds, _edge, _screen.WorkingArea));
             }
         }
 
-        private void SlideToPosition(int target)
+        private void SlideTo(Point target)
         {
-            _peekTarget = target;
-            int current = (_currentPeekEdge == PeekEdge.Left || _currentPeekEdge == PeekEdge.Right) ? Left : Top;
-            int distance = Math.Abs(target - current);
-            int steps = Math.Max(1, AnimationTotalMs / AnimationStepMs);
-            _peekStep = Math.Max(1, distance / steps);
-
+            _slideTarget = target;
+            int distance = Math.Max(Math.Abs(target.X - Left), Math.Abs(target.Y - Top));
+            _slideStep = Math.Max(1, distance / (AnimationTotalMs / AnimationStepMs));
             _peekTimer.Start();
         }
 
         private void OnPeekTimerTick(object? sender, EventArgs e)
         {
-            if (_currentPeekEdge == PeekEdge.Left || _currentPeekEdge == PeekEdge.Right)
+            Location = new Point(Step(Left, _slideTarget.X), Step(Top, _slideTarget.Y));
+            if (Location == _slideTarget)
             {
-                if (Math.Abs(Left - _peekTarget) <= _peekStep)
-                {
-                    Left = _peekTarget;
-                    _peekTimer.Stop();
-                    return;
-                }
-                Left += Left < _peekTarget ? _peekStep : -_peekStep;
-            }
-            else if (_currentPeekEdge == PeekEdge.Top || _currentPeekEdge == PeekEdge.Bottom)
-            {
-                if (Math.Abs(Top - _peekTarget) <= _peekStep)
-                {
-                    Top = _peekTarget;
-                    _peekTimer.Stop();
-                    return;
-                }
-                Top += Top < _peekTarget ? _peekStep : -_peekStep;
-            }
-        }
-
-        /// <summary>
-        /// Checks if the overlay is at a screen edge and activates peek mode.
-        /// In peek mode, only ~30% of the icon is visible; the rest is
-        /// hidden behind the edge.
-        /// </summary>
-        private void CheckPeekMode()
-        {
-            _isPeeking = false;
-            _currentPeekEdge = PeekEdge.None;
-
-            var screen = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2));
-            var area = screen.WorkingArea;
-
-            // Right edge
-            if (Math.Abs(Right - area.Right) < EdgeThreshold || Left + Width > area.Right)
-            {
-                _currentPeekEdge = PeekEdge.Right;
-                _peekVisibleX = area.Right - Width;
-                _peekHiddenX = area.Right - (int)(Width * 0.3);
-                _isPeeking = true;
-                Left = _peekHiddenX;
-                return;
+                _peekTimer.Stop();
             }
 
-            // Left edge
-            if (Math.Abs(Left - area.Left) < EdgeThreshold || Left < area.Left)
-            {
-                _currentPeekEdge = PeekEdge.Left;
-                _peekVisibleX = area.Left;
-                _peekHiddenX = area.Left - (int)(Width * 0.7);
-                _isPeeking = true;
-                Left = _peekHiddenX;
-                return;
-            }
-
-            // Top edge
-            if (Math.Abs(Top - area.Top) < EdgeThreshold || Top < area.Top)
-            {
-                _currentPeekEdge = PeekEdge.Top;
-                _peekVisibleY = area.Top;
-                _peekHiddenY = area.Top - (int)(Height * 0.7);
-                _isPeeking = true;
-                Top = _peekHiddenY;
-                return;
-            }
-
-            // Bottom edge
-            if (Math.Abs(Bottom - area.Bottom) < EdgeThreshold || Top + Height > area.Bottom)
-            {
-                _currentPeekEdge = PeekEdge.Bottom;
-                _peekVisibleY = area.Bottom - Height;
-                _peekHiddenY = area.Bottom - (int)(Height * 0.3);
-                _isPeeking = true;
-                Top = _peekHiddenY;
-                return;
-            }
-        }
-
-        /// <summary>
-        /// Snaps the overlay to a screen edge if it's close enough (within
-        /// <see cref="SnapThreshold"/> pixels).
-        /// </summary>
-        private void SnapToEdgeIfClose()
-        {
-            var screen = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2));
-            var area = screen.WorkingArea;
-
-            // Right edge snap
-            if (Math.Abs(Right - area.Right) < SnapThreshold)
-            {
-                Left = area.Right - (int)(Width * 0.3);
-                return;
-            }
-
-            // Left edge snap
-            if (Math.Abs(Left - area.Left) < SnapThreshold)
-            {
-                Left = area.Left - (int)(Width * 0.7);
-                return;
-            }
-
-            // Top edge snap
-            if (Math.Abs(Top - area.Top) < SnapThreshold)
-            {
-                Top = area.Top - (int)(Height * 0.7);
-                return;
-            }
-
-            // Bottom edge snap
-            if (Math.Abs(Bottom - area.Bottom) < SnapThreshold)
-            {
-                Top = area.Bottom - (int)(Height * 0.3);
-                return;
-            }
+            int Step(int current, int target) => Math.Abs(target - current) <= _slideStep
+                ? target
+                : current + Math.Sign(target - current) * _slideStep;
         }
 
         // ── Helpers ─────────────────────────────────────────────────
 
+        /// <summary>
+        /// Saves the settings with the overlay's place and monitor. While its own monitor is missing, the
+        /// stored place is kept, so the overlay returns to it later.
+        /// </summary>
         private void SavePosition()
         {
-            SettingsManager.Current.OverlayX = Left;
-            SettingsManager.Current.OverlayY = Top;
-
-            // Sync current monitor index based on center position
-            var currentScreen = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2));
-            int index = Array.IndexOf(Screen.AllScreens, currentScreen);
-            if (index >= 0)
+            if (!_placeIsTemporary)
             {
-                SettingsManager.Current.OverlayMonitorIndex = index;
+                var settings = SettingsManager.Current;
+                settings.OverlayX = Left == -1 ? 0 : Left; // -1 stands for the default place
+                settings.OverlayY = Top == -1 ? 0 : Top;
+                settings.OverlayMonitorIndex = Math.Max(0, Array.IndexOf(Screen.AllScreens, _screen));
+                settings.OverlayMonitorId = Monitors.GetId(_screen);
             }
             SettingsManager.Save();
         }
@@ -858,14 +762,13 @@ namespace ClipTyper
         /// </summary>
         private void UpdateClippingRegion()
         {
-            if (!_isPeeking)
+            if (_edge == ScreenEdge.None)
             {
                 Region = null;
                 return;
             }
 
-            var screen = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2));
-            var area = screen.WorkingArea;
+            var area = _screen.WorkingArea;
 
             Rectangle formBounds = Bounds;
             Rectangle intersection = Rectangle.Intersect(formBounds, area);
@@ -891,9 +794,15 @@ namespace ClipTyper
 
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
+            // Not Windows' suggestion: the size follows the overlay's own monitor (see SizeOn).
+            // At an inner edge this also comes while the overlay slides from one monitor to the other;
+            // its size stays the same then, and parking it again would stop it halfway.
+            e.Cancel = true;
             base.OnDpiChanged(e);
-            // Moved to a monitor with a different scaling: keep the same visual size
-            ApplyScale(SettingsManager.Current.OverlayScalePercent);
+            if (Size != SizeOn(_screen))
+            {
+                ApplySize();
+            }
         }
 
         protected override void OnLocationChanged(EventArgs e)
@@ -933,6 +842,9 @@ namespace ClipTyper
         {
             if (disposing)
             {
+                SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+                _displayChangeTimer?.Stop();
+                _displayChangeTimer?.Dispose();
                 _focusTracker?.Stop();
                 _focusTracker?.Dispose();
                 _peekTimer?.Stop();
@@ -971,11 +883,6 @@ namespace ClipTyper
         // WM_MOUSEACTIVATE constants
         private const int WM_MOUSEACTIVATE = 0x0021;
         private const int MA_NOACTIVATE = 0x0003;
-        private const int WM_CLOSE = 0x0010;
-        private const int WM_QUERYENDSESSION = 0x0011;
-        private const int WM_ENDSESSION = 0x0016;
-
-
 
         /// <summary>
         /// Intercepts WM_MOUSEACTIVATE to return MA_NOACTIVATE, which
@@ -991,9 +898,9 @@ namespace ClipTyper
                 m.Result = (IntPtr)MA_NOACTIVATE;
                 return;
             }
-            else if (m.Msg == WM_CLOSE || m.Msg == WM_QUERYENDSESSION || m.Msg == WM_ENDSESSION)
+            if (ShutdownMessages.Handle(ref m, _raiseCloseRequested))
             {
-                Application.Exit();
+                return;
             }
             base.WndProc(ref m);
         }

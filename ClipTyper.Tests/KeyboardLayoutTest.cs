@@ -78,6 +78,50 @@ namespace ClipTyper.Tests
     public class KeyboardLayoutTest
     {
         private const uint KEYUP = KeyboardSimulator.KEYEVENTF_KEYUP;
+
+        // ── Did Windows load the layout that was asked for? ─────────
+
+        private static string? LayoutIds(string klid) => klid switch
+        {
+            "00020409" => "0001", // US-International
+            "00010409" => "0002", // US Dvorak
+            "a0000407" => "00C0", // made with the Microsoft Keyboard Layout Creator
+            _ => null
+        };
+
+        [Theory]
+        [InlineData(0x04090409, "00000409")]
+        [InlineData(0x04070407, "00000407")]
+        [InlineData(0x100C100C, "0000100C")]
+        [InlineData(0xF0010409, "00020409")]
+        [InlineData(0xF0C00407, "a0000407")]
+        [InlineData(0xE0010411, "00000411")] // Japanese input method
+        public void IsLayout_AcceptsTheRequestedLayout(uint hkl, string klid)
+        {
+            Assert.True(WindowsKeyboardLayout.IsLayout(unchecked((IntPtr)(int)hkl), klid, LayoutIds));
+        }
+
+        [Theory]
+        [InlineData(0x04070407, "00000409")] // another language
+        [InlineData(0x04090409, "00020409")] // US instead of US-International: ' and " are no dead keys there
+        [InlineData(0xF0010409, "00000409")] // and the other way round
+        [InlineData(0xF0020409, "00020409")] // Dvorak instead of US-International
+        [InlineData(0x04090407, "00000407")] // German as the language, but with the US keyboard
+        [InlineData(0xF0C00407, "00000407")]
+        public void IsLayout_RecognisesAnotherLayoutOfTheSameLanguage(uint hkl, string klid)
+        {
+            Assert.False(WindowsKeyboardLayout.IsLayout(unchecked((IntPtr)(int)hkl), klid, LayoutIds));
+        }
+
+        [Fact]
+        public void LayoutPart_IgnoresTheInputLanguage()
+        {
+            static uint Part(uint hkl) => WindowsKeyboardLayout.LayoutPart(unchecked((IntPtr)(int)hkl));
+
+            Assert.Equal(Part(0x04070407), Part(0x04070409)); // the German keyboard, also with English as the language
+            Assert.NotEqual(Part(0x04070407), Part(0x04090407));
+            Assert.NotEqual(Part(0xF0010409), Part(0xF0020409));
+        }
         private const uint EXTENDED = KeyboardSimulator.KEYEVENTF_EXTENDEDKEY;
 
         [Fact]

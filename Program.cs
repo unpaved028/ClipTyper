@@ -6,8 +6,6 @@ namespace ClipTyper
 {
     static class Program
     {
-        private static Mutex? _singleInstanceMutex;
-
         [STAThread]
         static void Main()
         {
@@ -17,18 +15,8 @@ namespace ClipTyper
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            const string mutexName = @"Local\ClipTyper_SingleInstance_Mutex";
-            _singleInstanceMutex = new Mutex(true, mutexName, out bool createdNew);
-
-            if (!createdNew)
-            {
-                Dialogs.Show(
-                    null,
-                    TaskDialogIcon.Information,
-                    "ClipTyper is already running",
-                    "Look for the ClipTyper icon in the notification area of the taskbar. Double-click it for settings, or right-click it for the menu.");
-                return;
-            }
+            Mutex? singleInstance = SingleInstance.TryAcquire() ?? HandleSecondStart();
+            if (singleInstance == null) return;
 
             // Set unhandled exception mode to catch UI thread exceptions
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -50,6 +38,8 @@ namespace ClipTyper
 
             try
             {
+                // Before the first log line: the user may have switched the log off
+                SettingsManager.Load();
                 Logger.LogInfo("ClipTyper started.");
                 Application.Run(new ClipTyperContext());
                 Logger.LogInfo("ClipTyper stopped.");
@@ -60,9 +50,32 @@ namespace ClipTyper
             }
             finally
             {
-                _singleInstanceMutex.ReleaseMutex();
-                _singleInstanceMutex.Dispose();
+                singleInstance.ReleaseMutex();
+                singleInstance.Dispose();
             }
+        }
+
+        /// <summary>
+        /// ClipTyper is running already. Returns the mutex if this process takes its place, otherwise null.
+        /// </summary>
+        private static Mutex? HandleSecondStart()
+        {
+            if (SingleInstance.HasMoreRightsThanRunningInstance())
+            {
+                if (!Dialogs.Confirm(null, SingleInstance.ReplaceQuestion())) return null;
+                if (SingleInstance.ReplaceRunningInstance() is Mutex mutex) return mutex;
+            }
+            else if (SingleInstance.ShowSettingsOfRunningInstance())
+            {
+                return null;
+            }
+
+            Dialogs.Show(
+                null,
+                TaskDialogIcon.Information,
+                "ClipTyper is already running",
+                "Look for the ClipTyper icon in the notification area of the taskbar. Double-click it for settings, or right-click it for the menu.");
+            return null;
         }
     }
 }

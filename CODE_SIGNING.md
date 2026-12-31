@@ -6,6 +6,14 @@ ClipTyper releases are **not code-signed yet**. We plan to sign them with free c
 
 Until then, verify a download with the SHA-256 checksums in `SHA256SUMS.txt`, which is attached to every [release](https://github.com/unpaved028/ClipTyper/releases).
 
+From v1.8.2 on, GitHub also signs a proof of origin for every file of a release (build provenance attestation). It shows which commit and which workflow run the file was built from. Check it with the [GitHub CLI](https://cli.github.com/):
+
+```powershell
+gh attestation verify ClipTyper-Setup.exe --repo unpaved028/ClipTyper
+```
+
+This is not a code signature: Windows does not see it and still shows an unknown publisher.
+
 ## What gets signed
 
 - Only files built from this repository: `ClipTyper.exe`, `ClipTyper-Portable.exe`, `ClipTyper-Slim.exe` and the installer `ClipTyper-Setup.exe`. We do not sign third-party software.

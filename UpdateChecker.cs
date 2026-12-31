@@ -1,4 +1,5 @@
 using System;
+using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -39,8 +40,9 @@ namespace ClipTyper
             {
                 var currentVersion = GetCurrentVersion();
 
-                using var client = new HttpClient();
-                client.Timeout = TimeSpan.FromSeconds(5);
+                // Proxies in companies often want the Windows sign-in
+                using var client = new HttpClient(new HttpClientHandler { DefaultProxyCredentials = CredentialCache.DefaultCredentials });
+                client.Timeout = TimeSpan.FromSeconds(10);
                 client.DefaultRequestHeaders.Add("User-Agent", $"ClipTyper/{currentVersion}");
 
                 var response = await client.GetAsync(ReleasesApiUrl);
@@ -60,9 +62,8 @@ namespace ClipTyper
                     return null;
 
                 // Get the HTML URL for the release page
-                var htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlProp)
-                    ? urlProp.GetString() ?? ReleasesPageUrl
-                    : ReleasesPageUrl;
+                var htmlUrl = TrustedReleaseUrl(
+                    doc.RootElement.TryGetProperty("html_url", out var urlProp) ? urlProp.GetString() : null);
 
                 // Get the release notes (body field)
                 var bodyNotes = doc.RootElement.TryGetProperty("body", out var bodyProp)
@@ -76,10 +77,27 @@ namespace ClipTyper
                     ReleaseUrl: htmlUrl,
                     ReleaseNotes: bodyNotes);
             }
-            catch
+            catch (Exception ex)
             {
-                return null; // Network failure or parse error
+                Logger.LogInfo($"Update check not possible: {ex.Message}"); // offline, blocked, or an unexpected answer
+                return null;
             }
+        }
+
+        /// <summary>
+        /// The address is opened through the Windows shell, which also starts programs and other
+        /// protocols, so only pages of this repository are accepted.
+        /// </summary>
+        internal static string TrustedReleaseUrl(string? url)
+        {
+            return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps
+                && uri.IsDefaultPort
+                && uri.UserInfo.Length == 0
+                && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+                && uri.AbsolutePath.StartsWith("/unpaved028/ClipTyper/releases/", StringComparison.OrdinalIgnoreCase)
+                    ? uri.AbsoluteUri
+                    : ReleasesPageUrl;
         }
 
         /// <summary>

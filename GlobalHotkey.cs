@@ -14,6 +14,9 @@ namespace ClipTyper
 
         public const int WM_HOTKEY = 0x0312;
 
+        /// <summary>Holding the hotkey down must not start a second typing run. Never stored in the settings.</summary>
+        private const uint MOD_NOREPEAT = 0x4000;
+
         [Flags]
         public enum Modifiers
         {
@@ -43,49 +46,28 @@ namespace ClipTyper
         /// </summary>
         public Keys CurrentKey { get; private set; }
 
-        public GlobalHotkey(IntPtr hWnd, int id, Modifiers modifier, Keys key)
+        /// <param name="hWnd">Window that receives <see cref="WM_HOTKEY"/>.</param>
+        /// <param name="id">Identifies the hotkey in that message.</param>
+        public GlobalHotkey(IntPtr hWnd, int id)
         {
             _hWnd = hWnd;
             _id = id;
-            Register(modifier, key);
         }
 
-        private bool Register(Modifiers modifier, Keys key)
+        /// <summary>True when this hotkey is registered with exactly this combination.</summary>
+        public bool Holds(Modifiers modifier, Keys key) =>
+            _isRegistered && CurrentModifier == modifier && CurrentKey == key;
+
+        /// <summary>Returns false when Windows refuses the combination, usually because another program has it.</summary>
+        public bool Register(Modifiers modifier, Keys key)
         {
-            _isRegistered = RegisterHotKey(_hWnd, _id, (uint)modifier, (uint)key);
+            _isRegistered = RegisterHotKey(_hWnd, _id, (uint)modifier | MOD_NOREPEAT, (uint)key);
             if (_isRegistered)
             {
                 CurrentModifier = modifier;
                 CurrentKey = key;
             }
             return _isRegistered;
-        }
-
-        /// <summary>
-        /// Unregisters the current hotkey and registers a new one.
-        /// If registration of the new hotkey fails, the old hotkey
-        /// is restored automatically.
-        /// </summary>
-        /// <returns>True if the new hotkey was registered successfully.</returns>
-        public bool Reregister(Modifiers newModifier, Keys newKey)
-        {
-            var oldModifier = CurrentModifier;
-            var oldKey = CurrentKey;
-            bool wasRegistered = _isRegistered;
-
-            Unregister();
-
-            if (Register(newModifier, newKey))
-            {
-                return true;
-            }
-
-            // Registration failed — restore previous hotkey (if there was one)
-            if (wasRegistered)
-            {
-                Register(oldModifier, oldKey);
-            }
-            return false;
         }
 
         public void Unregister()

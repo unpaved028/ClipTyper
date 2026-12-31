@@ -16,7 +16,7 @@ winget install unpaved028.ClipTyper
 
 Or grab **[ClipTyper-Setup.exe](https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe)** · **[Portable](https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Portable.exe)** · **[All releases](https://github.com/unpaved028/ClipTyper/releases/latest)**
 
-> **Official downloads only from GitHub Releases or Winget.** Third-party mirrors (including Softonic) may ship outdated or wrapped builds.
+> **Official downloads only from GitHub Releases, Winget, Chocolatey and the `unpaved028` Scoop bucket.** Third-party mirrors (including Softonic) may ship outdated or wrapped builds.
 
 <p align="center">
   <img src="media/cliptyper-demo.gif" alt="In a remote console Ctrl+V does nothing; after Ctrl+Alt+V, ClipTyper types the clipboard as key presses" width="800" />
@@ -77,6 +77,14 @@ What sets it apart: console keyboard layouts (type into a US iLO from a German P
 winget install unpaved028.ClipTyper
 ```
 
+### Chocolatey
+
+```powershell
+choco install cliptyper
+```
+
+Installs the same Setup build silently. ClipTyper does not start by itself after that; open it from the Start menu.
+
 ### Scoop
 
 ```powershell
@@ -96,9 +104,12 @@ Installs the Portable build; settings are kept across `scoop update`.
 
 Not sure? Use the **Installer**.
 
+A release also contains the plain `ClipTyper.exe`, the file that Setup installs. If you start it on its own, it asks once whether it may add itself to the Start menu and start with Windows. Its settings are in `%AppData%\ClipTyper`.
+
 Integrity:
+- The files are not code-signed yet ([code signing policy](CODE_SIGNING.md)), so Windows may show "Windows protected your PC" or "Unknown publisher". Compare the checksum before you choose **More info → Run anyway**: `Get-FileHash .\ClipTyper-Setup.exe`
 - Checksums: [`SHA256SUMS.txt`](https://github.com/unpaved028/ClipTyper/releases/latest) on every release
-- [Code signing policy](CODE_SIGNING.md): releases are not code-signed yet
+- Origin (from v1.8.2): `gh attestation verify ClipTyper-Setup.exe --repo unpaved028/ClipTyper` confirms that GitHub built the file from this repository ([GitHub CLI](https://cli.github.com/))
 - **ClipTyper-Setup.exe (v1.8.1)** SHA-256: `61c0ed3398f49c985f6c0c6ec68720fbc02691f0075e90b6b9c4cec925a17dea`
 - VirusTotal: [**0 of 69**](https://www.virustotal.com/gui/file/61c0ed3398f49c985f6c0c6ec68720fbc02691f0075e90b6b9c4cec925a17dea) on the v1.8.1 installer (scanned 22 December 2026). Results for the other files are in [SECURITY.md](SECURITY.md).
 
@@ -142,13 +153,15 @@ Integrity:
 3. Focus the target window  
 4. Press **`Ctrl + Alt + V`** — ClipTyper types the clipboard  
 
-Press **`Escape`** (or tray **Stop Typing**) to abort. Double-click the tray icon to open Settings.
+Press **`Escape`** (or tray **Stop Typing**) to abort. Double-click the tray icon to open Settings, or just start ClipTyper again.
 
 ### Remote console with a different keyboard layout
 
 Consoles such as iLO, iDRAC, vSphere/VMRC, or KVM-over-IP pass on key presses, and the server interprets them with its own keyboard layout. If your PC uses German and the server uses US, special characters in passwords come out wrong.
 
 In **Settings → Keyboard**, choose **Key presses (VK Compatibility Mode)** and set the **keyboard layout** to the server's layout (for example *English (United States)*). ClipTyper then presses the keys that produce each character on that layout. Characters the layout cannot produce at all (such as `ä` on a US layout) are listed before typing starts, so a password is never typed wrong silently.
+
+ClipTyper switches Caps Lock off on your PC while it types. The remote system can have its own Caps Lock: if letters arrive in the wrong case, switch it off there.
 
 Switching between consoles: right-click the tray icon or the overlay button and pick **Keyboard layout** (choosing a layout also turns on VK Compatibility Mode) or toggle **VK Compatibility Mode**. In fullscreen RDP / KVM sessions the overlay menu is the one within reach.
 
@@ -164,7 +177,7 @@ Double-click the tray icon (or right-click → **Settings**):
 
 | Tab | Setting | Description | Default |
 |---|---|---|---|
-| Typing | **Type the clipboard** | Hotkey to start typing | `Ctrl + Alt + V` (installations from v1.7.0 or earlier keep `Ctrl + Shift + T`) |
+| Typing | **Type the clipboard** | Hotkey to start typing. Settings warns if other programs use the shortcut, see [FAQ](#ctrl--alt--v-already-does-something-else-on-my-pc-what-now) | `Ctrl + Alt + V` (installations from v1.7.0 or earlier keep `Ctrl + Shift + T`) |
 | Typing | **Delay between keys** | 5–100 ms | 25 ms |
 | Typing | **Humanized timing** | Random variance ±1–50 ms | Off (±5 ms) |
 | Typing | **Line breaks** | `Enter`, `Shift + Enter`, `Space`, or `Ignore` | `Enter` |
@@ -180,7 +193,7 @@ Double-click the tray icon (or right-click → **Settings**):
 | Overlay | **Size / Monitor / Reset position** | 25–200%, display, default edge position | 100%, primary |
 | Overlay | **Show or hide the overlay with a shortcut** | Toggle hotkey (can be disabled) | `Ctrl + Shift + H` |
 | General | **Theme** | Auto (System), Light, Dark | Auto (System) |
-| General | **Start ClipTyper with Windows** | *(Installed version)* | On |
+| General | **Start ClipTyper with Windows** | *(Installed version)* The plain `ClipTyper.exe` asks once before it turns this on | On |
 | General | **Check for updates automatically** | GitHub check on launch (max 1× / 24 h) | On |
 | General | **Play a sound when typing finishes** | | Off |
 | General | **Write a diagnostic log** | Local `clip-typer.log`, never contains clipboard text; **Open folder** shows it | On |
@@ -205,6 +218,10 @@ The console probably uses a different keyboard layout than your PC. Choose *Key 
 
 Raise **Delay between keys** in Settings. Browser and HTML5 consoles usually need 40–60 ms; local apps and RDP work with 25 ms.
 
+### `Ctrl + Alt + V` already does something else on my PC. What now?
+
+Choose another shortcut in **Settings → Typing**. While ClipTyper runs, its hotkey no longer reaches other programs. `Ctrl + Alt + V` is also *Paste Special* in Microsoft Office. And because Windows treats `AltGr` like `Ctrl + Alt`, a character that your keyboard has on `AltGr + V` cannot be typed either.
+
 ### The hotkey does nothing in fullscreen RDP or a KVM viewer.
 
 Fullscreen remote sessions often grab every key combination. Turn on the **overlay button** (`Ctrl + Shift + H` or **Settings → Overlay**) and click it instead of using the hotkey.
@@ -212,6 +229,8 @@ Fullscreen remote sessions often grab every key combination. Turn on the **overl
 ### Can ClipTyper type into an Administrator window?
 
 Not when ClipTyper runs as a normal user. Windows blocks input from normal programs into elevated windows (UIPI), and ClipTyper shows a warning instead of typing nothing silently. See [SECURITY.md](SECURITY.md#user-interface-privilege-isolation-uipi).
+
+If you need it, right-click ClipTyper and choose **Run as administrator**. If ClipTyper is already running, it offers to restart with these rights. When Windows asks for the password of another account, ClipTyper runs with the settings of that account.
 
 ### Does ClipTyper need admin rights or send my clipboard anywhere?
 
@@ -279,15 +298,56 @@ New-Item -Path ./publish-slim/portable.marker -ItemType File
 # Winget / installed mode (no marker; settings in AppData)
 dotnet publish -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o ./publish-winget
 
-# Installer (Inno Setup)
-iscc /DMyAppVersion=1.8.1 setup.iss
+# Installer (Inno Setup), after the Winget build
+iscc setup.iss
 ```
 
-Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or later for the installer.
 
 ---
 
 ## Changelog
+
+### v1.8.2
+**Changed**
+- The plain `ClipTyper.exe` from the release page asks once before it adds itself to the Start menu and starts with Windows. The installer and the portable versions work as before
+- A tab in the text is now typed with the Tab key, like Enter, so forms move on to the next field
+- If ClipTyper is already running, starting it again opens its settings. Started as administrator, it offers to take the place of the running one, so that it can type into administrator windows
+
+**Improved**
+- Shortcuts in Settings: readable key names, the Windows key can be used, and a warning if Microsoft Office or Edge use the shortcut or if it blocks an AltGr character
+- The overlay button stays at its screen edge after a restart and returns to its own monitor after docking
+- The duration shown before a long text is typed is realistic
+- About shows the right update command for Winget, Chocolatey or Scoop
+
+**Security**
+- Typing never starts without a known target window. The key between username and password is only sent while that window has the focus, and the password is not typed if Windows blocks that key
+- The text always goes into the window that is in front when you press the hotkey or click the overlay button, also right after switching windows, and never into ClipTyper's own windows
+- After credentials, the clipboard is cleared even if another program is using it at that moment. If that does not work, ClipTyper tells you
+- Esc also stops right at the start, when it is only tapped briefly, and between username and password
+- Hidden text-direction characters and C1 control characters in the clipboard are no longer typed
+- If Windows loads a similar keyboard layout instead of the chosen one (US instead of US-International), ClipTyper says so and does not type
+- The log no longer contains the length of typed text, and stays empty from the start when it is turned off
+- The update check only opens release pages of this project
+- The installer calls Windows tools by their full path
+- Releases have a signed proof of origin: `gh attestation verify`
+
+**Fixed**
+- ClipTyper no longer crashes, or reports an empty clipboard, when another program is using the clipboard
+- Settings no longer get lost when the settings file is in use or damaged at startup. ClipTyper tells you and keeps the old file
+- Ctrl, Alt, Shift or the Windows key no longer change the text when you press them while ClipTyper types. It waits until you release the key
+- Holding the hotkey no longer types the text again, and the held key no longer slips into the typed text
+- If Windows blocks the input, ClipTyper stops and says so instead of reporting success
+- No key stays pressed when ClipTyper is closed while it types
+- ClipTyper keeps running when a sign-out or shutdown is cancelled
+- Protected programs such as antivirus windows are no longer mistaken for administrator windows
+- The overlay button types into the window you used before, also after you have closed Settings or About
+- A double-click on the overlay button no longer stops typing. The button also slides out at the edge between two monitors with different scaling, slides back after its menu is closed, and stays visible in a corner
+- In Settings, the shortcut field no longer swallows the keys meant for other fields and accepts the shortcut that is in use. The two shortcuts can be swapped in one step
+- The size of the overlay button is only a preview until you save, and what you change in the tray menu while Settings is open is kept
+- Unusual line breaks (vertical tab, form feed, NEL) are typed as line breaks instead of joining two words
+- The update check works behind a proxy that asks for your Windows sign-in
+- The installer closes a running ClipTyper properly and without asking, leaves the automatic start off if you have turned it off, and does not install on 32-bit Windows, where ClipTyper cannot run
 
 ### v1.8.1
 **Improved**

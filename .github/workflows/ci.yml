@@ -16,10 +16,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Check the version numbers
+        run: python tools/version.py check
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '10.0.x'
 
@@ -44,9 +47,11 @@ jobs:
         run: |
           $installDir = Join-Path $env:LOCALAPPDATA 'Programs\ClipTyper'
           $app = Join-Path $installDir 'ClipTyper.exe'
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 
           Start-Process .\ClipTyper-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/NOLAUNCH' -Wait
           if (-not (Test-Path $app)) { throw "ClipTyper.exe was not installed" }
+          if ((Get-ItemProperty $runKey).ClipTyper -ne "`"$app`"") { throw "Setup did not switch on the automatic start" }
           Start-Sleep -Seconds 5
           if (Get-Process ClipTyper -ErrorAction SilentlyContinue) { throw "/NOLAUNCH: ClipTyper was started after the silent install" }
           Write-Host "OK: /NOLAUNCH did not start ClipTyper"
@@ -62,7 +67,163 @@ jobs:
           while ((Test-Path $app) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
           if (Test-Path $app) { throw "Silent uninstall did not remove ClipTyper.exe while ClipTyper was running" }
           if (Get-Process ClipTyper -ErrorAction SilentlyContinue) { throw "ClipTyper is still running after the silent uninstall" }
+          if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "The uninstaller left the automatic start behind" }
           Write-Host "OK: silent uninstall worked while ClipTyper was running"
+
+          $log = Join-Path $env:APPDATA 'ClipTyper\clip-typer.log'
+          if (-not ((Get-Content $log -Tail 1) -like '*ClipTyper stopped.')) { throw "ClipTyper was ended by force instead of closing itself" }
+          Write-Host "OK: ClipTyper closed itself when the uninstaller asked it to"
+
+      # A ClipTyper.exe that somebody has just downloaded asks before it adds anything to Windows
+      - name: Plain EXE smoke test
+        shell: pwsh
+        run: |
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $shortcut = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs\ClipTyper.lnk'
+          # Start from scratch: no settings and no entries of the installed copy
+          Remove-Item (Join-Path $env:APPDATA 'ClipTyper'), $shortcut -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-ItemProperty $runKey -Name ClipTyper -ErrorAction SilentlyContinue
+
+          Start-Process .\publish-winget\ClipTyper.exe
+          Start-Sleep -Seconds 8
+          if (-not (Get-Process ClipTyper -ErrorAction SilentlyContinue)) { throw "ClipTyper did not start" }
+          if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "ClipTyper added itself to the automatic start without asking" }
+          if (Test-Path $shortcut) { throw "ClipTyper added a Start menu shortcut without asking" }
+          Stop-Process -Name ClipTyper -Force
+          Write-Host "OK: the plain EXE added nothing without an answer"
+
+          # For information only: the update check depends on GitHub's limit for anonymous requests
+          $settings = Get-Content (Join-Path $env:APPDATA 'ClipTyper\settings.json') -Raw | ConvertFrom-Json
+          Write-Host "Last update check: $($settings.LastUpdateCheckUtc ?? 'none')"
+          Get-Content (Join-Path $env:APPDATA 'ClipTyper\clip-typer.log')
+
+      # What WinGet does with an update: Setup runs silently while the older version is running. v1.8.1 is
+      # the last version that Setup has to end by force; a fixed version also keeps these downloads out of
+      # the numbers of the current release.
+      - name: Update smoke test
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\ClipTyper\ClipTyper.exe'
+          $settings = Join-Path $env:APPDATA 'ClipTyper\settings.json'
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+
+          # Setup starts ClipTyper at the end. "Start-Process -Wait" would wait for that one as well.
+          function Install-Silently([string]$setup) {
+              $process = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru
+              if (-not $process.WaitForExit(120000)) { throw "$setup did not finish" }
+              Start-Sleep -Seconds 8
+              if (-not (Get-Process ClipTyper -ErrorAction SilentlyContinue)) { throw "ClipTyper does not run after $setup" }
+          }
+
+          Remove-Item (Join-Path $env:APPDATA 'ClipTyper') -Recurse -Force -ErrorAction SilentlyContinue
+          Invoke-WebRequest 'https://github.com/unpaved028/ClipTyper/releases/download/v1.8.1/ClipTyper-Setup.exe' -OutFile old-setup.exe
+          Install-Silently .\old-setup.exe
+          $old = (Get-Item $app).VersionInfo.ProductVersion
+
+          # Somebody who has slowed down the typing and switched off the automatic start
+          Stop-Process -Name ClipTyper -Force
+          Start-Sleep -Seconds 1
+          $values = Get-Content $settings -Raw | ConvertFrom-Json
+          $values.KeystrokeDelayMs = 40
+          $values.AutoStartEnabled = $false
+          $values | ConvertTo-Json -Depth 5 | Set-Content $settings
+          Start-Process $app
+          Start-Sleep -Seconds 5
+
+          Install-Silently .\ClipTyper-Setup.exe
+          if ((Get-FileHash $app).Hash -ne (Get-FileHash .\publish-winget\ClipTyper.exe).Hash) { throw "The update did not replace ClipTyper.exe" }
+          $new = (Get-Item $app).VersionInfo.ProductVersion
+          Write-Host "OK: updated from $old to $new while ClipTyper was running, and started again"
+
+          $values = Get-Content $settings -Raw | ConvertFrom-Json
+          if ($values.KeystrokeDelayMs -ne 40 -or $values.AutoStartEnabled) { throw "The update did not keep the settings" }
+          if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "The update switched the automatic start on again" }
+          Write-Host "OK: the update kept the settings, the automatic start is still off"
+
+          # Chocolatey does not start ClipTyper after an update, so nothing would correct Setup here
+          Start-Process .\ClipTyper-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/NOLAUNCH' -Wait
+          if (Get-Process ClipTyper -ErrorAction SilentlyContinue) { throw "ClipTyper is still running" }
+          if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).ClipTyper) { throw "Setup switched the automatic start on again" }
+          Write-Host "OK: Setup itself leaves the automatic start off, too"
+
+          # Setup with its windows: it closes ClipTyper without asking. Nobody clicks here, so a question
+          # would keep ClipTyper running. /LANG skips the choice of the language.
+          Start-Process $app
+          Start-Sleep -Seconds 5
+          if (-not (Get-Process ClipTyper -ErrorAction SilentlyContinue)) { throw "ClipTyper did not start" }
+          Start-Process .\ClipTyper-Setup.exe -ArgumentList '/LANG=english','/SP-'
+          $giveUpAt = (Get-Date).AddSeconds(30)
+          while ((Get-Process ClipTyper -ErrorAction SilentlyContinue) -and (Get-Date) -lt $giveUpAt) { Start-Sleep -Milliseconds 500 }
+          $running = Get-Process ClipTyper -ErrorAction SilentlyContinue
+          $setupOpen = Get-Process 'ClipTyper-Setup*' -ErrorAction SilentlyContinue
+          $setupOpen | Stop-Process -Force
+          if ($running) { throw "Setup with its windows did not close ClipTyper by itself" }
+          if (-not $setupOpen) { throw "Setup with its windows ended by itself" }
+          Write-Host "OK: Setup with its windows closes ClipTyper without asking"
+
+      # Real keys and clicks, and the window of another program that they arrive in. The runner is an
+      # administrator, so the test of administrator windows needs a user who is not one.
+      - name: Typing smoke test
+        shell: pwsh
+        run: |
+          $password = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+          net user smoke $password /add | Out-Null
+          $user = [pscredential]::new('smoke', (ConvertTo-SecureString $password -AsPlainText -Force))
+          ./tools/typing-smoke-test.ps1 -Exe ./publish-winget/ClipTyper.exe -NormalUser $user
 
       - name: Compile Inno Setup Installer (pre-release version)
         run: iscc /DMyAppVersion=9.9.9-beta1 setup.iss
+
+  # The update as users run it, with WinGet itself. By hand only: it depends on WinGet and its source.
+  winget:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: running, from: 1.8.1, options: '' }
+          - { name: running-silent, from: 1.8.1, options: '-Silent' }
+          - { name: not-running, from: 1.8.1, options: '-NotRunning' }
+          - { name: released-versions, from: 1.8.0, to: 1.8.1, options: '' }
+    name: winget (${{ matrix.name }})
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup .NET
+        if: ${{ !matrix.to }}
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build Setup
+        if: ${{ !matrix.to }}
+        shell: pwsh
+        run: |
+          dotnet publish ClipTyper.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o ./publish-winget
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          choco install innosetup -y --no-progress
+          iscc setup.iss
+
+      - name: Update with WinGet
+        shell: pwsh
+        run: |
+          $to = '${{ matrix.to }}'
+          if ($to) {
+              ./tools/winget-update-test.ps1 -From ${{ matrix.from }} -To $to ${{ matrix.options }}
+          } else {
+              ./tools/winget-update-test.ps1 -From ${{ matrix.from }} -To (python tools/version.py show) -Setup ./ClipTyper-Setup.exe ${{ matrix.options }}
+          }
+
+      - name: Keep the results of a failed update
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: winget-${{ matrix.name }}
+          path: |
+            winget-results/*.png
+            winget-results/*.txt
+            winget-results/*.log

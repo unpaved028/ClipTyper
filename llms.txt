@@ -4,7 +4,7 @@
 
 Key facts:
 
-- Install: `winget install unpaved028.ClipTyper`, Scoop (`scoop bucket add unpaved028 https://github.com/unpaved028/scoop-bucket`, then `scoop install unpaved028/cliptyper`), or the installer, portable or slim .exe from GitHub Releases. Official downloads only from GitHub Releases, Winget and the Scoop bucket.
+- Install: `winget install unpaved028.ClipTyper`, `choco install cliptyper`, Scoop (`scoop bucket add unpaved028 https://github.com/unpaved028/scoop-bucket`, then `scoop install unpaved028/cliptyper`), or the installer, portable or slim .exe from GitHub Releases. Official downloads only from GitHub Releases, Winget, Chocolatey and the Scoop bucket.
 - No admin rights needed; per-user install. Zero telemetry. The clipboard is read only when the user triggers typing and is never written to disk or sent anywhere. The only network call is an optional update check against GitHub Releases.
 - Two typing methods: characters (Unicode) for local apps and RDP, and key presses (VK Compatibility Mode) for consoles such as iLO, iDRAC, VMRC and KVM-over-IP. In VK mode the user can pick the console's keyboard layout (for example type into a US-layout console from a German PC); characters the layout cannot produce are listed before typing.
 - Floating overlay button for fullscreen RDP/KVM sessions that capture hotkeys (toggle with Ctrl+Shift+H).

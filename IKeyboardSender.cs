@@ -20,7 +20,14 @@ namespace ClipTyper
             Action<int, int>? onProgress = null,
             Func<bool>? isCancelRequested = null);
 
-        void SendVirtualKey(ushort vk, bool shift = false);
+        /// <summary>
+        /// Presses one key (Tab or Enter between username and password). Like the characters of a text,
+        /// it is only sent while the target is active and nothing asks for a stop.
+        /// </summary>
+        TypeResult SendVirtualKey(ushort vk, bool shift, IntPtr targetHWnd, Func<bool>? isCancelRequested = null);
+
+        /// <summary>True when Escape is down or was pressed since the last call.</summary>
+        bool IsAbortKeyPressed() => false;
     }
 
     /// <summary>
@@ -53,9 +60,9 @@ namespace ClipTyper
                 isCancelRequested);
         }
 
-        public void SendVirtualKey(ushort vk, bool shift = false)
-        {
-            KeyboardSimulator.SendVirtualKey(vk, shift);
-        }
+        public TypeResult SendVirtualKey(ushort vk, bool shift, IntPtr targetHWnd, Func<bool>? isCancelRequested = null) =>
+            KeyboardSimulator.SendVirtualKey(vk, shift, targetHWnd, isCancelRequested);
+
+        public bool IsAbortKeyPressed() => KeyboardSimulator.IsAbortKeyPressed();
     }
 }

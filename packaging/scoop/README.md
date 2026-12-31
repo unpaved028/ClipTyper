@@ -6,7 +6,7 @@ Installs `ClipTyper-Portable.exe` from GitHub Releases.
 scoop install https://raw.githubusercontent.com/unpaved028/ClipTyper/master/packaging/scoop/cliptyper.json
 ```
 
-`scoop update cliptyper` later fetches this manifest again, so every release must update it on `master` (see `DEPLOY.md` checklist).
+`scoop update cliptyper` later fetches this manifest again, so every release must update it on `master`.
 
 ## How it works
 
@@ -17,9 +17,8 @@ scoop install https://raw.githubusercontent.com/unpaved028/ClipTyper/master/pack
 
 ## Updating for a release
 
-1. Set `version` and the `url` tag to the new version.
-2. Set `hash` to the `ClipTyper-Portable.exe` line of the release's `SHA256SUMS.txt`.
-3. Test: `scoop install .\packaging\scoop\cliptyper.json`, change a setting, `scoop update cliptyper --force`, check the setting survived.
+1. `python tools/version.py published <version> SHA256SUMS.txt` with the file from the release. It updates this manifest together with the Chocolatey package, the README and the website.
+2. Test: `scoop install .\packaging\scoop\cliptyper.json`, change a setting, `scoop update cliptyper --force`, check the setting survived.
 
 ## Later
 

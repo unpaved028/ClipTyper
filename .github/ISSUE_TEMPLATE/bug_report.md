@@ -35,6 +35,7 @@ If applicable, add screenshots to help explain your problem.
    - Console keyboard layout (key presses only): [e.g. Same as this PC, English (United States)]
    - Newline Handling: [e.g. Enter, Shift+Enter, Space, Ignore]
  - **Keyboard Layout (Host & Target):** [e.g. DE-QWERTZ on host, EN-US on target]
+ - **Caps Lock on the target (if letters have the wrong case):** [on / off / unknown]
  - **Symptom:** [e.g. Characters dropped, wrong characters/layout mapping, input completely ignored, hotkey intercepted by host/remote]
 
 **Additional context**

@@ -1,7 +1,9 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 
 namespace ClipTyper
 {
@@ -34,7 +36,10 @@ namespace ClipTyper
         public bool OverlayEnabled { get; set; }
         public string OverlaySize { get; set; } = "Small";   // "Small" | "Medium" | "Large" (Deprecated, kept for compatibility)
         public int OverlayScalePercent { get; set; } = 100;
-        public int OverlayMonitorIndex { get; set; }
+        public int OverlayMonitorIndex { get; set; } = -1;   // -1 = none stored yet: the primary monitor
+        // Identifies the physical monitor (see Monitors.GetId), because the index changes when
+        // monitors are added or removed. "" = not known, use the index (settings from before v1.8.2).
+        public string OverlayMonitorId { get; set; } = "";
         public int OverlayX { get; set; } = -1;              // -1 = default (right edge)
         public int OverlayY { get; set; } = -1;              // -1 = default (vertically centered)
         // false: OverlayX/Y were saved by a DPI-unaware version (logical pixels) and are migrated
@@ -77,6 +82,10 @@ namespace ClipTyper
         // Autostart (only used in Winget/installed mode)
         public bool AutoStartEnabled { get; set; } = true;
 
+        // The plain ClipTyper.exe without Setup asks once whether it may add its Start menu shortcut and
+        // autostart entry (v1.8.2). null = not asked yet.
+        public bool? StartupEntriesAllowed { get; set; }
+
         // Automatic Update Check (v1.4.1+)
         public bool AutoUpdateCheckEnabled { get; set; } = true;
         public DateTime? LastUpdateCheckUtc { get; set; }
@@ -103,13 +112,28 @@ namespace ClipTyper
         /// </summary>
         public void CopyFrom(AppSettings source)
         {
-            OverlayEnabled = source.OverlayEnabled;
+            CopyDialogFieldsFrom(source);
+
             OverlaySize = source.OverlaySize;
-            OverlayScalePercent = source.OverlayScalePercent;
-            OverlayMonitorIndex = source.OverlayMonitorIndex;
             OverlayX = source.OverlayX;
             OverlayY = source.OverlayY;
             OverlayPositionDpiAware = source.OverlayPositionDpiAware;
+
+            StartupEntriesAllowed = source.StartupEntriesAllowed;
+            LastUpdateCheckUtc = source.LastUpdateCheckUtc;
+            LastRunVersion = source.LastRunVersion;
+        }
+
+        /// <summary>
+        /// Copies only what the user edits in the Settings dialog. The rest (overlay position, time of the
+        /// last update check, ...) can change while the dialog is open and must not be set back.
+        /// </summary>
+        public void CopyDialogFieldsFrom(AppSettings source)
+        {
+            OverlayEnabled = source.OverlayEnabled;
+            OverlayScalePercent = source.OverlayScalePercent;
+            OverlayMonitorIndex = source.OverlayMonitorIndex;
+            OverlayMonitorId = source.OverlayMonitorId;
 
             KeystrokeDelayMs = source.KeystrokeDelayMs;
             SanitizeInput = source.SanitizeInput;
@@ -139,12 +163,10 @@ namespace ClipTyper
 
             AutoStartEnabled = source.AutoStartEnabled;
             AutoUpdateCheckEnabled = source.AutoUpdateCheckEnabled;
-            LastUpdateCheckUtc = source.LastUpdateCheckUtc;
 
             EnableDiagnosticLogging = source.EnableDiagnosticLogging;
 
             Theme = source.Theme;
-            LastRunVersion = source.LastRunVersion;
         }
     }
 
@@ -156,6 +178,18 @@ namespace ClipTyper
     [JsonSerializable(typeof(AppSettings))]
     [JsonSourceGenerationOptions(WriteIndented = true)]
     internal partial class AppSettingsJsonContext : JsonSerializerContext { }
+
+    /// <summary>What was wrong with the settings file when ClipTyper started.</summary>
+    public enum SettingsProblem
+    {
+        None,
+
+        /// <summary>It could not be read. ClipTyper runs with defaults and leaves the file alone.</summary>
+        Unreadable,
+
+        /// <summary>It made no sense. ClipTyper starts anew with defaults and keeps a copy of the file.</summary>
+        Damaged
+    }
 
     /// <summary>
     /// Manages loading and saving of <see cref="AppSettings"/> to a JSON file.
@@ -200,9 +234,22 @@ namespace ClipTyper
         public static AppSettings Current { get; private set; } = new();
 
         /// <summary>
-        /// True when the last <see cref="Load"/> found no settings file (first start of this installation).
+        /// True when the last <see cref="Load"/> found no settings yet (first start of this installation).
         /// </summary>
         public static bool IsFirstRun { get; private set; }
+
+        /// <summary>What was wrong with the settings file at the last <see cref="Load"/>.</summary>
+        public static SettingsProblem Problem { get; private set; }
+
+        /// <summary>Copy of a settings file that ClipTyper could not use.</summary>
+        public static string BackupFile => SettingsFile + ".bak";
+
+        // The file holds settings that were never read. Only the user may decide to replace them.
+        private static bool _isFileUnread;
+
+        // Backup and sync programs open a file for a moment, often right after the sign-in
+        private const int ReadTimeoutMs = 1500;
+        private const int WriteTimeoutMs = 500;
 
         static SettingsManager()
         {
@@ -278,92 +325,136 @@ namespace ClipTyper
         }
 
         /// <summary>
-        /// Loads settings from disk. If the file is missing or corrupt,
-        /// returns (and persists) a fresh default settings instance.
-        /// Validates and clamps all numeric and enum settings (TD-26).
+        /// Loads the settings, or starts with defaults when there are none yet or the file is unusable
+        /// (see <see cref="Problem"/>).
         /// </summary>
         public static AppSettings Load()
         {
             lock (_fileLock)
             {
+                IsFirstRun = false;
+                Problem = SettingsProblem.None;
+                _isFileUnread = false;
+
+                string json = "";
                 try
                 {
-                    string targetFile = SettingsFile;
-                    IsFirstRun = !File.Exists(targetFile);
-                    if (!IsFirstRun)
-                    {
-                        string json = File.ReadAllText(targetFile);
-                        var loaded = JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings);
-                        if (loaded != null)
-                        {
-                            // Which properties the file really contains (missing ones got class defaults)
-                            using var doc = JsonDocument.Parse(json);
-                            bool InFile(string name) => doc.RootElement.ValueKind == JsonValueKind.Object
-                                && doc.RootElement.TryGetProperty(name, out _);
-
-                            // Clamp numerics (TD-26)
-                            loaded.KeystrokeDelayMs = Math.Clamp(loaded.KeystrokeDelayMs, 5, 100);
-                            loaded.CredentialStageDelayMs = Math.Clamp(loaded.CredentialStageDelayMs, 50, 2000);
-                            loaded.CredentialAutoClearDelaySeconds = Math.Clamp(loaded.CredentialAutoClearDelaySeconds, 1, 60);
-                            loaded.TypingJitterRangeMs = Math.Clamp(loaded.TypingJitterRangeMs, 1, 50);
-                            loaded.MaxTextLengthThreshold = Math.Max(0, loaded.MaxTextLengthThreshold);
-
-                            // Migrate legacy OverlaySize only for old files that contain OverlaySize but no
-                            // OverlayScalePercent yet. OverlaySize is still written with its default, so it
-                            // must not override an explicit 100% scale, and a file without it (e.g. "{}")
-                            // must keep the default scale.
-                            if (!InFile(nameof(AppSettings.OverlayScalePercent)) && InFile(nameof(AppSettings.OverlaySize)) &&
-                                !string.IsNullOrEmpty(loaded.OverlaySize))
-                            {
-                                loaded.OverlayScalePercent = loaded.OverlaySize switch
-                                {
-                                    "Small" => 50,
-                                    "Large" => 200,
-                                    _ => 100
-                                };
-                            }
-
-                            if (!InFile(nameof(AppSettings.OverlayPositionDpiAware)))
-                            {
-                                // Saved by a version before DPI awareness: only a stored position needs migrating
-                                loaded.OverlayPositionDpiAware = loaded.OverlayX == -1;
-                            }
-
-                            // Clamp scale percent to valid range (25% to 200%)
-                            loaded.OverlayScalePercent = Math.Clamp(loaded.OverlayScalePercent, 25, 200);
-
-                            // Validate enums (TD-26)
-                            if (!Enum.IsDefined(loaded.NewlineHandling))
-                            {
-                                loaded.NewlineHandling = NewlineMode.Enter;
-                            }
-                            if (!KeyboardLayouts.IsValidKlid(loaded.TargetKeyboardLayout))
-                            {
-                                loaded.TargetKeyboardLayout = KeyboardLayouts.SameAsThisPc;
-                            }
-                            if (!Enum.IsDefined(loaded.CredentialAutoTypeMode))
-                            {
-                                loaded.CredentialAutoTypeMode = CredentialMode.Off;
-                            }
-                            if (!Enum.IsDefined(loaded.Theme))
-                            {
-                                loaded.Theme = AppTheme.System;
-                            }
-
-                            Current = loaded;
-                            return Current;
-                        }
-                    }
+                    Retry(() => json = File.ReadAllText(SettingsFile), ReadTimeoutMs);
+                }
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    IsFirstRun = true;
+                    return StartWithDefaults();
                 }
                 catch (Exception ex)
                 {
-                    Logger.LogWarning($"Failed to load settings: {ex.Message}. Reverting to defaults.");
+                    Logger.LogWarning($"The settings file cannot be read: {ex.Message} ClipTyper runs with default settings and does not overwrite it.");
+                    return LeaveFileAlone();
                 }
 
-                Current = new AppSettings();
-                Save(); // Persist defaults so the file always exists
-                return Current;
+                try
+                {
+                    Current = Parse(json, out bool isEmpty);
+                    IsFirstRun = isEmpty; // Scoop creates the file with "{}"
+                    return Current;
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning($"The settings file is damaged: {ex.Message} ClipTyper starts with default settings.");
+                }
+
+                try
+                {
+                    File.Copy(SettingsFile, BackupFile, overwrite: true);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning($"The damaged settings file cannot be copied: {ex.Message}");
+                    return LeaveFileAlone();
+                }
+                Problem = SettingsProblem.Damaged;
+                return StartWithDefaults();
             }
+        }
+
+        private static AppSettings StartWithDefaults()
+        {
+            Current = new AppSettings();
+            Save(); // Persist defaults so the file always exists
+            return Current;
+        }
+
+        private static AppSettings LeaveFileAlone()
+        {
+            Problem = SettingsProblem.Unreadable;
+            _isFileUnread = true;
+            return Current = new AppSettings();
+        }
+
+        /// <summary>
+        /// Reads the settings of this or an older version. Validates and clamps all numeric and enum
+        /// settings (TD-26). Throws an exception when the text does not contain settings.
+        /// </summary>
+        private static AppSettings Parse(string json, out bool isEmpty)
+        {
+            var loaded = JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings)
+                ?? throw new JsonException("It contains no settings.");
+
+            // Which properties the file really contains (missing ones got class defaults)
+            using var doc = JsonDocument.Parse(json);
+            bool InFile(string name) => doc.RootElement.TryGetProperty(name, out _);
+            isEmpty = !doc.RootElement.EnumerateObject().Any();
+
+            // Clamp numerics (TD-26)
+            loaded.KeystrokeDelayMs = Math.Clamp(loaded.KeystrokeDelayMs, 5, 100);
+            loaded.CredentialStageDelayMs = Math.Clamp(loaded.CredentialStageDelayMs, 50, 2000);
+            loaded.CredentialAutoClearDelaySeconds = Math.Clamp(loaded.CredentialAutoClearDelaySeconds, 1, 60);
+            loaded.TypingJitterRangeMs = Math.Clamp(loaded.TypingJitterRangeMs, 1, 50);
+            loaded.MaxTextLengthThreshold = Math.Max(0, loaded.MaxTextLengthThreshold);
+
+            // Migrate legacy OverlaySize only for old files that contain OverlaySize but no
+            // OverlayScalePercent yet. OverlaySize is still written with its default, so it
+            // must not override an explicit 100% scale, and a file without it (e.g. "{}")
+            // must keep the default scale.
+            if (!InFile(nameof(AppSettings.OverlayScalePercent)) && InFile(nameof(AppSettings.OverlaySize)) &&
+                !string.IsNullOrEmpty(loaded.OverlaySize))
+            {
+                loaded.OverlayScalePercent = loaded.OverlaySize switch
+                {
+                    "Small" => 50,
+                    "Large" => 200,
+                    _ => 100
+                };
+            }
+
+            if (!InFile(nameof(AppSettings.OverlayPositionDpiAware)))
+            {
+                // Saved by a version before DPI awareness: only a stored position needs migrating
+                loaded.OverlayPositionDpiAware = loaded.OverlayX == -1;
+            }
+
+            // Clamp scale percent to valid range (25% to 200%)
+            loaded.OverlayScalePercent = Math.Clamp(loaded.OverlayScalePercent, 25, 200);
+
+            // Validate enums (TD-26)
+            if (!Enum.IsDefined(loaded.NewlineHandling))
+            {
+                loaded.NewlineHandling = NewlineMode.Enter;
+            }
+            if (!KeyboardLayouts.IsValidKlid(loaded.TargetKeyboardLayout))
+            {
+                loaded.TargetKeyboardLayout = KeyboardLayouts.SameAsThisPc;
+            }
+            if (!Enum.IsDefined(loaded.CredentialAutoTypeMode))
+            {
+                loaded.CredentialAutoTypeMode = CredentialMode.Off;
+            }
+            if (!Enum.IsDefined(loaded.Theme))
+            {
+                loaded.Theme = AppTheme.System;
+            }
+            loaded.OverlayMonitorId ??= "";
+            return loaded;
         }
 
         /// <summary>
@@ -380,40 +471,100 @@ namespace ClipTyper
         }
 
         /// <summary>
-        /// Saves the current settings to disk. Creates the directory if it
-        /// does not exist. Thread-safe via lock (TD-38).
+        /// Takes over the fields of the Settings dialog and persists to disk; everything else in
+        /// <see cref="Current"/> stays as it is. Returns false, and why, when the file could not be written.
         /// </summary>
-        public static void Save()
+        public static bool ReplaceDialogFields(AppSettings edited, out string error)
         {
             lock (_fileLock)
             {
+                Current.CopyDialogFieldsFrom(edited);
+                return TrySave(replaceUnreadFile: true, out error);
+            }
+        }
+
+        /// <summary>
+        /// Saves the current settings to disk. For everything ClipTyper stores by the way (place of the
+        /// overlay, typing mode, last update check): a failure is only logged.
+        /// </summary>
+        public static void Save() => _ = TrySave(replaceUnreadFile: false, out _);
+
+        private static bool TrySave(bool replaceUnreadFile, out string error)
+        {
+            lock (_fileLock)
+            {
+                error = "";
+                if (_isFileUnread && !replaceUnreadFile) return false;
+
                 try
                 {
-                    string targetFile = SettingsFile;
-                    string targetDir = Path.GetDirectoryName(targetFile) ?? SettingsDir;
-
-                    if (!Directory.Exists(targetDir))
+                    string file = SettingsFile;
+                    Directory.CreateDirectory(Path.GetDirectoryName(file) ?? SettingsDir);
+                    if (_isFileUnread && File.Exists(file))
                     {
-                        Directory.CreateDirectory(targetDir);
+                        File.Copy(file, BackupFile, overwrite: true);
                     }
 
-                    string json = JsonSerializer.Serialize(Current, AppSettingsJsonContext.Default.AppSettings);
-
-                    if (File.Exists(targetFile) && NativeMethods.GetHardLinkCount(targetFile) > 1)
-                    {
-                        // Hard-linked file (e.g. Scoop "persist"): replacing it would break the link and the
-                        // settings would be lost on the next update, so overwrite its content in place.
-                        File.WriteAllText(targetFile, json);
-                        return;
-                    }
-
-                    string tempFile = targetFile + ".tmp";
-                    File.WriteAllText(tempFile, json);
-                    File.Move(tempFile, targetFile, overwrite: true);
+                    byte[] json = JsonSerializer.SerializeToUtf8Bytes(Current, AppSettingsJsonContext.Default.AppSettings);
+                    Retry(() => Write(file, json), WriteTimeoutMs);
+                    _isFileUnread = false;
+                    return true;
                 }
                 catch (Exception ex)
                 {
                     Logger.LogWarning($"Failed to save settings: {ex.Message}");
+                    error = ex.Message;
+                    return false;
+                }
+            }
+        }
+
+        private static void Write(string file, byte[] content)
+        {
+            if (File.Exists(file) && NativeMethods.GetHardLinkCount(file) > 1)
+            {
+                // Hard-linked file (e.g. Scoop "persist"): replacing it would break the link and the
+                // settings would be lost on the next update, so overwrite its content in place.
+                File.WriteAllBytes(file, content);
+                return;
+            }
+
+            string newFile = $"{file}.{Environment.ProcessId}.tmp"; // a second ClipTyper may write at the same time
+            try
+            {
+                using (var stream = new FileStream(newFile, FileMode.Create))
+                {
+                    stream.Write(content);
+                    stream.Flush(flushToDisk: true); // or a power failure leaves an empty file behind
+                }
+                File.Move(newFile, file, overwrite: true);
+            }
+            catch
+            {
+                File.Delete(newFile);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Tries again while another program uses the file. If that takes too long, or there is no such
+        /// file, the exception is passed on.
+        /// </summary>
+        private static void Retry(Action access, int timeoutMs)
+        {
+            long giveUpAt = Environment.TickCount64 + timeoutMs;
+            while (true)
+            {
+                try
+                {
+                    access();
+                    return;
+                }
+                catch (Exception ex) when (
+                    ex is (IOException or UnauthorizedAccessException) and not (FileNotFoundException or DirectoryNotFoundException) &&
+                    Environment.TickCount64 < giveUpAt)
+                {
+                    Thread.Sleep(50);
                 }
             }
         }
