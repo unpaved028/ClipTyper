@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 $packageArgs = @{
   packageName    = $env:ChocolateyPackageName
   fileType       = 'exe'
-  url64bit       = 'https://github.com/unpaved028/ClipTyper/releases/download/v1.8.1/ClipTyper-Setup.exe'
-  checksum64     = '61c0ed3398f49c985f6c0c6ec68720fbc02691f0075e90b6b9c4cec925a17dea'
+  url64bit       = 'https://github.com/unpaved028/ClipTyper/releases/download/v1.8.2/ClipTyper-Setup.exe'
+  checksum64     = 'eabca4ebd174caefcf075ae914eb93d759e13d5ed4243dedd92162c490844a1c'
   checksumType64 = 'sha256'
   # Inno Setup, per-user. /NOLAUNCH: do not start ClipTyper after the unattended install.
   silentArgs     = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOLAUNCH'

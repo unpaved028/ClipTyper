@@ -110,8 +110,8 @@ Integrity:
 - The files are not code-signed yet ([code signing policy](CODE_SIGNING.md)), so Windows may show "Windows protected your PC" or "Unknown publisher". Compare the checksum before you choose **More info → Run anyway**: `Get-FileHash .\ClipTyper-Setup.exe`
 - Checksums: [`SHA256SUMS.txt`](https://github.com/unpaved028/ClipTyper/releases/latest) on every release
 - Origin (from v1.8.2): `gh attestation verify ClipTyper-Setup.exe --repo unpaved028/ClipTyper` confirms that GitHub built the file from this repository ([GitHub CLI](https://cli.github.com/))
-- **ClipTyper-Setup.exe (v1.8.1)** SHA-256: `61c0ed3398f49c985f6c0c6ec68720fbc02691f0075e90b6b9c4cec925a17dea`
-- VirusTotal: [**0 of 69**](https://www.virustotal.com/gui/file/61c0ed3398f49c985f6c0c6ec68720fbc02691f0075e90b6b9c4cec925a17dea) on the v1.8.1 installer (scanned 22 December 2026). Results for the other files are in [SECURITY.md](SECURITY.md).
+- **ClipTyper-Setup.exe (v1.8.2)** SHA-256: `eabca4ebd174caefcf075ae914eb93d759e13d5ed4243dedd92162c490844a1c`
+- VirusTotal: [**0 of 69**](https://www.virustotal.com/gui/file/eabca4ebd174caefcf075ae914eb93d759e13d5ed4243dedd92162c490844a1c) on the v1.8.2 installer (scanned 31 December 2026). Results for the other files are in [SECURITY.md](SECURITY.md).
 
 ---
 
