@@ -11,9 +11,9 @@
   var themeIcon = document.getElementById('theme-icon');
   var THEME_CYCLE = ['auto', 'light', 'dark'];
   var THEME_META = {
-    auto: { label: 'Auto', icon: '◐' },
-    light: { label: 'Light', icon: '☀' },
-    dark: { label: 'Dark', icon: '☾' }
+    auto: { label: 'Auto', icon: '#i-auto' },
+    light: { label: 'Light', icon: '#i-light' },
+    dark: { label: 'Dark', icon: '#i-dark' }
   };
 
   function currentThemeMode() {
@@ -25,7 +25,7 @@
     if (!themeBtn || !themeLabel || !themeIcon) return;
     var meta = THEME_META[mode] || THEME_META.auto;
     themeLabel.textContent = meta.label;
-    themeIcon.textContent = meta.icon;
+    themeIcon.setAttribute('href', meta.icon);
     themeBtn.setAttribute('aria-label', 'Theme: ' + meta.label + ' (click to switch)');
   }
 
@@ -682,7 +682,7 @@
         rawOutput.appendChild(document.createTextNode(ch));
       } else {
         alteredCount++;
-        rawOutput.appendChild(makeSpan(received || '∅', 'ch ch-mismatch'));
+        rawOutput.appendChild(makeSpan(received || '□', 'ch ch-mismatch'));
       }
 
       /* (b) & (c) With ClipTyper VK + Target Layout */

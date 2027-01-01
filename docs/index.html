@@ -7,7 +7,8 @@
 <meta name="description" content="Free, open-source Windows tool that types clipboard text as real keystrokes into VM consoles, iLO/iDRAC, KVM-over-IP, Proxmox noVNC, Hyper-V and RDP sessions without a shared clipboard. Zero telemetry.">
 <link rel="canonical" href="https://unpaved028.github.io/ClipTyper/">
 <meta name="robots" content="index, follow">
-<meta name="theme-color" content="#25639B">
+<meta name="theme-color" content="#9DBBDA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1A3048" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -38,6 +39,7 @@
   } catch (e) {}
 })();
 </script>
+<link rel="preload" href="assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 <script src="app.js" defer></script>
 
@@ -117,6 +119,16 @@
 </script>
 </head>
 <body>
+<svg class="sprite" width="0" height="0" aria-hidden="true">
+  <symbol id="i-yes" viewBox="0 0 20 20"><path d="M4 10.5l4 4 8-9"/></symbol>
+  <symbol id="i-partly" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></symbol>
+  <symbol id="i-no" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 20 20"><path d="M3 7h13M12.5 3.5L16 7l-3.5 3.5M17 13H4M7.5 9.5L4 13l3.5 3.5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 40 20"><path d="M2 10h34M29 3.5l7 6.5-7 6.5"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="10" rx="1.5"/><path d="M7 17h6M10 13.5V17"/></symbol>
+  <symbol id="i-light" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></symbol>
+  <symbol id="i-dark" viewBox="0 0 20 20"><path d="M16.5 12A7 7 0 0 1 8 3.5 7 7 0 1 0 16.5 12z"/></symbol>
+</svg>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="top">
@@ -134,7 +146,7 @@
       </div>
       <div class="header-actions">
         <button type="button" class="icon-btn" id="theme-toggle" aria-label="Theme: Auto">
-          <span aria-hidden="true" id="theme-icon">◐</span>
+          <svg class="icon" aria-hidden="true"><use id="theme-icon" href="#i-auto"/></svg>
           <span id="theme-label">Auto</span>
         </button>
         <a class="icon-btn" href="https://github.com/unpaved028/ClipTyper">GitHub</a>
@@ -146,27 +158,28 @@
 <main id="main">
   <!-- 1. Hero & Interactive Console Demo -->
   <section class="hero" id="demo">
-    <div class="wrap hero-grid">
-      <div class="hero-copy">
-        <p class="version-line">v1.8.2 · Windows 10 and 11</p>
-        <h1>Type the clipboard where Ctrl+V fails</h1>
+    <div class="wrap">
+      <h1>Type the clipboard where Ctrl+V fails</h1>
+      <div class="hero-intro">
         <p class="hero-lead">Types your Windows clipboard as keystrokes into iLO, iDRAC, VMRC, noVNC, KVM-over-IP, and locked-down RDP. Nothing to install on the server.</p>
-        <p class="install-label">Install with Winget (recommended)</p>
-        <div class="winget-bar" aria-label="Install with Winget">
-          <code id="winget-cmd">winget install unpaved028.ClipTyper</code>
-          <button type="button" class="copy-mini" data-copy-target="winget-cmd">Copy</button>
+        <div class="hero-install">
+          <div class="cmd-box">
+            <pre id="winget-cmd">winget install unpaved028.ClipTyper</pre>
+            <button type="button" class="copy-mini" data-copy-target="winget-cmd">Copy</button>
+          </div>
+          <div class="cta-row">
+            <a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">Download Setup.exe</a>
+            <a class="cta-link" href="#download">More install options</a>
+          </div>
+          <p class="hero-facts">Version 1.8.2 for Windows 10 and 11. MIT license, no admin rights, zero telemetry.</p>
         </div>
-        <div class="cta-row">
-          <a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">Download Setup.exe</a>
-          <a class="btn" href="#download">More install options</a>
-        </div>
-        <p class="trust-meta">MIT license · No admin rights · Zero telemetry</p>
       </div>
 
-      <div class="console-stage" aria-label="Interactive remote console demo">
+      <div class="demo" role="group" aria-label="Interactive remote console demo">
+        <div class="demo-panel">
         <div class="clip-bar">
           <div class="clip-label">
-            <strong>Clipboard:</strong>
+            <strong>Clipboard</strong>
             <span class="clip-value" id="demo-clip-preview">K9#mP2@xQ7!vL4$z</span>
           </div>
           <div class="seg-group" role="group" aria-label="Demo clipboard mode">
@@ -174,10 +187,25 @@
             <button type="button" class="seg-btn" id="mode-cred" aria-pressed="false">User&lt;Tab&gt;Pass</button>
           </div>
         </div>
+        <div class="demo-controls">
+          <div class="demo-btn-group">
+            <button type="button" class="btn sm danger" id="demo-ctrlv">Try Ctrl+V</button>
+            <button type="button" class="btn sm active-action" id="demo-type">Type <kbd>Ctrl+Alt+V</kbd></button>
+            <button type="button" class="btn sm" id="demo-abort" disabled>Abort <kbd>Esc</kbd></button>
+          </div>
+          <label class="speed-wrap" for="demo-speed">
+            Delay
+            <select id="demo-speed">
+              <option value="25">25 ms</option>
+              <option value="45" selected>45 ms</option>
+              <option value="60">60 ms</option>
+            </select>
+          </label>
+        </div>
+        </div>
 
         <div class="console-window">
           <div class="console-titlebar">
-            <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
             <span class="console-title">HPE iLO 6 HTML5 Console (10.20.8.14)</span>
           </div>
           <div class="console-screen">
@@ -200,22 +228,6 @@
             </button>
           </div>
         </div>
-
-        <div class="demo-controls">
-          <div class="demo-btn-group">
-            <button type="button" class="btn sm danger" id="demo-ctrlv">Try Ctrl+V</button>
-            <button type="button" class="btn sm active-action" id="demo-type">Type <kbd>Ctrl+Alt+V</kbd></button>
-            <button type="button" class="btn sm" id="demo-abort" disabled>Abort <kbd>Esc</kbd></button>
-          </div>
-          <label class="speed-wrap" for="demo-speed">
-            Delay
-            <select id="demo-speed">
-              <option value="25">25 ms</option>
-              <option value="45" selected>45 ms</option>
-              <option value="60">60 ms</option>
-            </select>
-          </label>
-        </div>
         <p class="demo-hint">Browser simulation. The password stays visible so you can watch each keystroke and the right-edge overlay.</p>
         <noscript>
           <p class="noscript-note">JavaScript is disabled: the interactive demo shows how <kbd>Ctrl+V</kbd> is ignored in HTML5 consoles while <kbd>Ctrl+Alt+V</kbd> or the floating edge overlay types the clipboard character by character.</p>
@@ -226,7 +238,7 @@
 
   <!-- 2. Why I built this -->
   <section id="why">
-    <div class="wrap">
+    <div class="wrap split">
       <h2>Why I built this</h2>
       <p class="why-copy">Working in iLO, iDRAC, and VM consoles often meant retyping long passwords and commands by hand because Ctrl+V does not work there. Quick workarounds broke on German-to-US keyboard layouts or failed inside fullscreen sessions. ClipTyper started as a small local Windows tool to handle that reliably without installing anything on the server.</p>
     </div>
@@ -351,7 +363,7 @@
             <option value="0000040C">French (France) · 0000040C</option>
           </select>
         </div>
-        <button type="button" class="swap-btn" id="swap-layouts" title="Swap PC and console layouts" aria-label="Swap PC and console layouts">⇄</button>
+        <button type="button" class="swap-btn" id="swap-layouts" title="Swap PC and console layouts" aria-label="Swap PC and console layouts"><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg></button>
         <div class="field">
           <label for="target-layout">Remote console layout</label>
           <select id="target-layout">
@@ -380,16 +392,16 @@
         <div class="state-col is-bad">
           <div class="state-head">
             <h3>Without target layout</h3>
-            <span class="state-count bad" id="raw-pill">9 altered</span>
+            <span class="state-count bad" id="raw-pill">10 altered</span>
           </div>
-          <div class="char-stream" id="raw-output">P<span class="ch ch-mismatch">q</span>ss<span class="ch ch-mismatch">/</span>w0rd<span class="ch ch-mismatch">&amp;</span><span class="ch ch-mismatch">y</span><span class="ch ch-mismatch">Z</span><span class="ch ch-mismatch">7</span>1<span class="ch ch-mismatch">0</span><span class="ch ch-mismatch">-</span><span class="ch ch-mismatch">'</span><span class="ch ch-mismatch">e</span></div>
-          <p class="state-note" id="raw-note">Raw PC key positions interpreted by the console layout.</p>
+          <div class="char-stream" id="raw-output">P<span class="ch ch-mismatch">□</span>ss<span class="ch ch-mismatch">/</span>w0rd<span class="ch ch-mismatch">&amp;</span><span class="ch ch-mismatch">y</span><span class="ch ch-mismatch">Z</span><span class="ch ch-mismatch">□</span>1<span class="ch ch-mismatch">□</span><span class="ch ch-mismatch">□</span><span class="ch ch-mismatch">'</span><span class="ch ch-mismatch">□</span></div>
+          <p class="state-note" id="raw-note">Raw PC key positions interpreted by the console layout. □ means no character arrives.</p>
         </div>
 
         <div class="state-col is-good">
           <div class="state-head">
             <h3>With ClipTyper (VK + layout)</h3>
-            <span class="state-count good" id="vk-pill">15 / 17 mapped</span>
+            <span class="state-count good" id="vk-pill">16 / 18 mapped</span>
           </div>
           <div class="char-stream" id="vk-output"><span class="ch ch-ok">P@ss-w0rd/zY{1}\</span><span class="ch ch-skip">ä€</span></div>
           <div class="mod-list" id="vk-mods">
@@ -454,7 +466,7 @@
         <button type="button" class="filter-chip" data-filter="creds" aria-pressed="false">Stored logins</button>
       </div>
 
-      <p class="table-scroll-hint" aria-hidden="true">Swipe table horizontally →</p>
+      <p class="table-scroll-hint" aria-hidden="true">Swipe the table sideways</p>
       <div class="table-scroll" tabindex="0">
         <table class="cmp">
           <thead>
@@ -469,37 +481,37 @@
           <tbody>
             <tr data-tags="consoles layout fullscreen creds">
               <td><strong>ClipTyper</strong></td>
-              <td><span class="cmp-yes">✓</span> Any clipboard text</td>
-              <td><span class="cmp-yes">✓</span> 23+ layouts + check</td>
-              <td><span class="cmp-yes">✓</span> Edge overlay</td>
+              <td><svg class="icon cmp-yes" role="img" aria-label="Yes"><use href="#i-yes"/></svg> Any clipboard text</td>
+              <td><svg class="icon cmp-yes" role="img" aria-label="Yes"><use href="#i-yes"/></svg> 23+ layouts + check</td>
+              <td><svg class="icon cmp-yes" role="img" aria-label="Yes"><use href="#i-yes"/></svg> Edge overlay</td>
               <td>Mixed consoles &amp; layouts</td>
             </tr>
             <tr data-tags="consoles">
               <td><strong>Console built-in paste</strong></td>
-              <td><span class="cmp-yes">✓</span> Where supported</td>
-              <td><span class="cmp-mid">~</span> Vendor-dependent</td>
-              <td><span class="cmp-no">–</span> Inside viewer</td>
+              <td><svg class="icon cmp-yes" role="img" aria-label="Yes"><use href="#i-yes"/></svg> Where supported</td>
+              <td><svg class="icon cmp-mid" role="img" aria-label="Partly"><use href="#i-partly"/></svg> Vendor-dependent</td>
+              <td><svg class="icon cmp-no" role="img" aria-label="No"><use href="#i-no"/></svg> Inside viewer</td>
               <td>Console already has it</td>
             </tr>
             <tr data-tags="consoles layout">
               <td><strong>AutoHotkey script</strong></td>
-              <td><span class="cmp-yes">✓</span> Custom script</td>
-              <td><span class="cmp-no">–</span> DIY mapping</td>
-              <td><span class="cmp-no">–</span> DIY</td>
+              <td><svg class="icon cmp-yes" role="img" aria-label="Yes"><use href="#i-yes"/></svg> Custom script</td>
+              <td><svg class="icon cmp-no" role="img" aria-label="No"><use href="#i-no"/></svg> DIY mapping</td>
+              <td><svg class="icon cmp-no" role="img" aria-label="No"><use href="#i-no"/></svg> DIY</td>
               <td>Existing AHK workflows</td>
             </tr>
             <tr data-tags="fullscreen">
               <td><strong>On-Screen Keyboard</strong></td>
-              <td><span class="cmp-no">–</span> Manual clicks</td>
-              <td><span class="cmp-no">–</span> Local layout only</td>
-              <td><span class="cmp-yes">✓</span> On screen</td>
+              <td><svg class="icon cmp-no" role="img" aria-label="No"><use href="#i-no"/></svg> Manual clicks</td>
+              <td><svg class="icon cmp-no" role="img" aria-label="No"><use href="#i-no"/></svg> Local layout only</td>
+              <td><svg class="icon cmp-yes" role="img" aria-label="Yes"><use href="#i-yes"/></svg> On screen</td>
               <td>A few missing keys</td>
             </tr>
             <tr data-tags="creds">
               <td><strong>Password manager auto-type</strong></td>
-              <td><span class="cmp-no">–</span> Vault entries only</td>
-              <td><span class="cmp-mid">~</span> Varies by tool</td>
-              <td><span class="cmp-no">–</span> Hotkey / menu</td>
+              <td><svg class="icon cmp-no" role="img" aria-label="No"><use href="#i-no"/></svg> Vault entries only</td>
+              <td><svg class="icon cmp-mid" role="img" aria-label="Partly"><use href="#i-partly"/></svg> Varies by tool</td>
+              <td><svg class="icon cmp-no" role="img" aria-label="No"><use href="#i-no"/></svg> Hotkey / menu</td>
               <td>Stored vault logins</td>
             </tr>
           </tbody>
@@ -513,27 +525,11 @@
     <div class="wrap">
       <h2>How it works</h2>
 
-      <div class="flow-wrap">
-        <svg class="flow-svg" viewBox="0 0 920 92" role="img" aria-label="Data flow: Windows Clipboard (read on trigger) to ClipTyper (Unicode or VK + Layout) to Focused Window (no remote agent)">
-          <rect x="4" y="6" width="260" height="80" rx="4" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="1.2"/>
-          <text x="134" y="40" text-anchor="middle" fill="var(--text)" font-size="15.5" font-weight="600" font-family="system-ui, sans-serif">Windows Clipboard</text>
-          <text x="134" y="62" text-anchor="middle" fill="var(--text-muted)" font-size="12.5" font-family="ui-monospace, monospace">Read on trigger only</text>
-
-          <path d="M276 46 H320" stroke="var(--text-muted)" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M314 40 L322 46 L314 52" fill="none" stroke="var(--text-muted)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-
-          <rect x="330" y="6" width="260" height="80" rx="4" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
-          <text x="460" y="40" text-anchor="middle" fill="var(--text)" font-size="15.5" font-weight="600" font-family="system-ui, sans-serif">ClipTyper</text>
-          <text x="460" y="62" text-anchor="middle" fill="var(--text-muted)" font-size="12.5" font-family="ui-monospace, monospace">Unicode or VK + Layout</text>
-
-          <path d="M602 46 H646" stroke="var(--text-muted)" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M640 40 L648 46 L640 52" fill="none" stroke="var(--text-muted)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-
-          <rect x="656" y="6" width="260" height="80" rx="4" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="1.2"/>
-          <text x="786" y="40" text-anchor="middle" fill="var(--text)" font-size="15.5" font-weight="600" font-family="system-ui, sans-serif">Focused Window</text>
-          <text x="786" y="62" text-anchor="middle" fill="var(--text-muted)" font-size="12.5" font-family="ui-monospace, monospace">No remote agent needed</text>
-        </svg>
-      </div>
+      <ol class="flow">
+        <li><strong>Windows Clipboard</strong><span>Read on trigger only</span></li>
+        <li><svg class="icon flow-arrow" aria-hidden="true"><use href="#i-arrow"/></svg><strong>ClipTyper</strong><span>Unicode or VK + Layout</span></li>
+        <li><svg class="icon flow-arrow" aria-hidden="true"><use href="#i-arrow"/></svg><strong>Focused Window</strong><span>No remote agent needed</span></li>
+      </ol>
 
       <div class="security-grid">
         <ul class="check-list">
@@ -559,28 +555,33 @@
         <p class="section-sub">ClipTyper v1.8.2 for Windows 10 and 11 (MIT license). Winget is recommended because it ships with Windows and <code>winget upgrade</code> handles updates.</p>
       </div>
 
-      <div class="pkg-featured">
-        <h3>Winget (recommended)</h3>
-        <p>Installs the per-user Setup build without admin rights. Update later with <code>winget upgrade unpaved028.ClipTyper</code>.</p>
-        <div class="cmd-box">
-          <pre id="dl-winget">winget install unpaved028.ClipTyper</pre>
-          <button type="button" class="copy-mini" data-copy-target="dl-winget">Copy</button>
+      <h3>Package managers</h3>
+      <div class="pkg-list">
+        <div class="pkg-row">
+          <div>
+            <h4>Winget (recommended)</h4>
+            <p>Installs the per-user Setup build without admin rights. Update later with <code>winget upgrade unpaved028.ClipTyper</code>.</p>
+          </div>
+          <div class="cmd-box">
+            <pre id="dl-winget">winget install unpaved028.ClipTyper</pre>
+            <button type="button" class="copy-mini" data-copy-target="dl-winget">Copy</button>
+          </div>
         </div>
-      </div>
-
-      <h3 class="dl-subhead">Other package managers</h3>
-      <div class="pkg-grid">
-        <div class="pkg-item">
-          <h4>Chocolatey</h4>
-          <p>Same Setup build, installed silently.</p>
+        <div class="pkg-row">
+          <div>
+            <h4>Chocolatey</h4>
+            <p>Same Setup build, installed silently.</p>
+          </div>
           <div class="cmd-box">
             <pre id="dl-choco">choco install cliptyper</pre>
             <button type="button" class="copy-mini" data-copy-target="dl-choco">Copy</button>
           </div>
         </div>
-        <div class="pkg-item">
-          <h4>Scoop</h4>
-          <p>Portable build. Settings survive updates.</p>
+        <div class="pkg-row">
+          <div>
+            <h4>Scoop</h4>
+            <p>Portable build. Settings survive updates.</p>
+          </div>
           <div class="cmd-box">
             <pre id="dl-scoop">scoop bucket add unpaved028 https://github.com/unpaved028/scoop-bucket
 scoop install unpaved028/cliptyper</pre>
@@ -589,36 +590,42 @@ scoop install unpaved028/cliptyper</pre>
         </div>
       </div>
 
-      <h3 class="dl-subhead">Direct downloads</h3>
-      <div class="dl-grid">
-        <article class="dl-card">
-          <h3>Installer</h3>
-          <p>Per-user Setup.exe without administrator privileges. Adds a Start Menu shortcut and optional autostart.</p>
+      <h3>Direct downloads</h3>
+      <div class="dl-list">
+        <article class="dl-row">
+          <div>
+            <h4>Installer</h4>
+            <p>Per-user Setup.exe without administrator privileges. Adds a Start Menu shortcut and optional autostart.</p>
+          </div>
           <ul class="dl-specs">
             <li>.NET 10 runtime: <strong>Included</strong></li>
             <li>Settings: <code>%AppData%\ClipTyper\settings.json</code></li>
           </ul>
-          <a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">Download ClipTyper-Setup.exe</a>
+          <a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe" aria-label="Download ClipTyper-Setup.exe">ClipTyper-Setup.exe</a>
         </article>
 
-        <article class="dl-card">
-          <h3>Portable</h3>
-          <p>Self-contained single executable for USB drives or jump hosts. No installation and no startup entry.</p>
+        <article class="dl-row">
+          <div>
+            <h4>Portable</h4>
+            <p>Self-contained single executable for USB drives or jump hosts. No installation and no startup entry.</p>
+          </div>
           <ul class="dl-specs">
             <li>.NET 10 runtime: <strong>Included</strong></li>
             <li>Settings: next to the <code>.exe</code></li>
           </ul>
-          <a class="btn" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Portable.exe">Download ClipTyper-Portable.exe</a>
+          <a class="btn" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Portable.exe" aria-label="Download ClipTyper-Portable.exe">ClipTyper-Portable.exe</a>
         </article>
 
-        <article class="dl-card">
-          <h3>Slim</h3>
-          <p>Under 1 MB for machines that already have the .NET 10 Desktop Runtime installed.</p>
+        <article class="dl-row">
+          <div>
+            <h4>Slim</h4>
+            <p>Under 1 MB for machines that already have the .NET 10 Desktop Runtime installed.</p>
+          </div>
           <ul class="dl-specs">
             <li>.NET 10 runtime: <strong>Required</strong> (<a href="https://dotnet.microsoft.com/download/dotnet/10.0">get runtime</a>)</li>
             <li>Settings: next to the <code>.exe</code></li>
           </ul>
-          <a class="btn" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Slim.exe">Download ClipTyper-Slim.exe</a>
+          <a class="btn" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Slim.exe" aria-label="Download ClipTyper-Slim.exe">ClipTyper-Slim.exe</a>
         </article>
       </div>
 
@@ -635,7 +642,7 @@ scoop install unpaved028/cliptyper</pre>
 
   <!-- 9. FAQ -->
   <section id="faq">
-    <div class="wrap">
+    <div class="wrap split">
       <h2>FAQ</h2>
       <div class="faq-list">
         <details>

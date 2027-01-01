@@ -9,24 +9,20 @@
 <link rel="icon" href="/ClipTyper/favicon.ico" sizes="any">
 <link rel="icon" href="/ClipTyper/assets/icon-64.png" type="image/png" sizes="64x64">
 <style>
+  @font-face {
+    font-family: "Atkinson Hyperlegible Next";
+    font-weight: 200 800;
+    font-display: swap;
+    src: url("/ClipTyper/assets/fonts/atkinson-hyperlegible-next-latin.woff2") format("woff2");
+  }
   :root {
-    --bg: #FFFFFF;
-    --border: #DCDFE5;
-    --text: #181B20;
-    --muted: #525965;
-    --accent: #25639B;
-    --accent-hover: #1B4E7C;
-    --accent-ink: #FFFFFF;
+    --bg: #9DBBDA; --text: #0E2136; --muted: #1D3A58; --border: #12304F;
+    --accent: #12304F; --accent-hover: #1E4870; --accent-ink: #FFFFFF;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #111317;
-      --border: #2B313C;
-      --text: #E7EAEE;
-      --muted: #A1AAB7;
-      --accent: #6CA9E0;
-      --accent-hover: #8CC0EC;
-      --accent-ink: #0B1520;
+      --bg: #1A3048; --text: #EDF3F9; --muted: #BDCEE0; --border: #9DBBDA;
+      --accent: #9DBBDA; --accent-hover: #BCD2E8; --accent-ink: #0B1B2B;
     }
   }
   * { box-sizing: border-box; }
@@ -38,13 +34,11 @@
     padding: 24px;
     background: var(--bg);
     color: var(--text);
-    font: 16px/1.6 system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font: 17px/1.6 "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif;
   }
   main {
     width: 100%;
     max-width: 420px;
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
     padding: 32px 0;
   }
   .logo {
@@ -63,17 +57,10 @@
     display: block;
     border-radius: 5px;
   }
-  .code {
-    display: block;
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
-    font-size: 0.84rem;
-    color: var(--muted);
-    margin-bottom: 6px;
-  }
   h1 {
     margin: 0 0 10px;
-    font-size: 1.5rem;
-    font-weight: 600;
+    font-size: 2.3rem;
+    font-weight: 700;
     line-height: 1.25;
     letter-spacing: -0.02em;
   }
@@ -92,7 +79,7 @@
     align-items: center;
     justify-content: center;
     padding: 9px 16px;
-    border-radius: 4px;
+    border-radius: 6px;
     font-weight: 500;
     font-size: 0.94rem;
     text-decoration: none;
@@ -124,7 +111,6 @@
     <img src="/ClipTyper/assets/icon-64.png" width="28" height="28" alt="">
     <span>ClipTyper</span>
   </a>
-  <div class="code">HTTP 404</div>
   <h1>Page not found</h1>
   <p>This page does not exist or has moved. Head back to ClipTyper or download the latest Windows release.</p>
   <div class="actions">
