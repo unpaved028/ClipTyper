@@ -24,7 +24,7 @@ Or grab **[ClipTyper-Setup.exe](https://github.com/unpaved028/ClipTyper/releases
 
 <p align="center"><sub>Demo console that only accepts key presses, like iLO, iDRAC or noVNC: Ctrl+V does nothing, Ctrl+Alt+V types the clipboard.</sub></p>
 
-<p align="center"><a href="#download--installation">Install</a> · <a href="#features">Features</a> · <a href="#usage">Usage</a> · <a href="#faq">FAQ</a> · <a href="#alternatives">Alternatives</a> · <a href="#settings">Settings</a> · <a href="#changelog">Changelog</a></p>
+<p align="center"><a href="https://unpaved028.github.io/ClipTyper/">Website</a> · <a href="#download--installation">Install</a> · <a href="#features">Features</a> · <a href="#usage">Usage</a> · <a href="#faq">FAQ</a> · <a href="#alternatives">Alternatives</a> · <a href="#settings">Settings</a> · <a href="#changelog">Changelog</a></p>
 
 ---
 
@@ -208,7 +208,7 @@ Many consoles only pass on key presses. A browser console such as noVNC or the i
 
 ### How do I paste a long password into an iLO, iDRAC or vSphere console?
 
-Copy the password, click into the console, and press **`Ctrl + Alt + V`**. For iLO, iDRAC, VMRC and KVM-over-IP, set **Settings → Keyboard → Typing method** to *Key presses (VK Compatibility Mode)* and choose the server's keyboard layout. See [Remote console with a different keyboard layout](#remote-console-with-a-different-keyboard-layout).
+Copy the password, click into the console, and press **`Ctrl + Alt + V`**. For iLO, iDRAC, VMRC and KVM-over-IP, set **Settings → Keyboard → Typing method** to *Key presses (VK Compatibility Mode)* and choose the server's keyboard layout. See [Remote console with a different keyboard layout](#remote-console-with-a-different-keyboard-layout). The [console guide](https://unpaved028.github.io/ClipTyper/paste-into-remote-console.html) lists the settings and built-in paste functions per console.
 
 ### Special characters come out wrong (for example `y` and `z` swapped, or `@` missing). What can I do?
 
