@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ClipTyper – Type the clipboard where paste is not available (Windows)</title>
-<meta name="description" content="Free, open-source Windows tool that types clipboard text as real keystrokes into VM consoles, iLO/iDRAC, KVM-over-IP, Proxmox noVNC, Hyper-V and RDP sessions without a shared clipboard. Zero telemetry.">
+<title>Paste into iLO, iDRAC, VM and KVM consoles | ClipTyper for Windows</title>
+<meta name="description" content="Ctrl+V does nothing in your remote console? ClipTyper types the Windows clipboard as keystrokes into iLO, iDRAC, VMRC, Proxmox noVNC, Hyper-V, KVM and RDP. Free, open source.">
 <link rel="canonical" href="https://unpaved028.github.io/ClipTyper/">
-<meta name="robots" content="index, follow">
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
 <meta name="theme-color" content="#9DBBDA" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1A3048" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
@@ -82,7 +82,7 @@
     {
       "@type": "Question",
       "name": "Why does Ctrl+V not work in my iLO, iDRAC or VM console?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Remote consoles like HPE iLO, Dell iDRAC, VMware VMRC, Proxmox noVNC and KVM-over-IP only pass key presses to the server. There is no clipboard channel, so pasted text never arrives. ClipTyper types the clipboard as individual key presses instead." }
+      "acceptedAnswer": { "@type": "Answer", "text": "Remote consoles like HPE iLO, Dell iDRAC, VMware VMRC, Proxmox noVNC and KVM-over-IP pass key presses to the server. Your local clipboard is not connected to it by default, so pasted text never arrives. Some consoles have their own paste function that has to be enabled or opened first. ClipTyper types the clipboard as individual key presses instead and works the same way in every console." }
     },
     {
       "@type": "Question",
@@ -93,6 +93,16 @@
       "@type": "Question",
       "name": "Special characters in my password come out wrong. What can I do?",
       "acceptedAnswer": { "@type": "Answer", "text": "The console probably uses a different keyboard layout than your PC. In Settings -> Keyboard, choose Key presses (VK Compatibility Mode) and set the keyboard layout to the server's layout. ClipTyper then presses the right keys and lists characters the layout cannot produce before typing." }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I paste a long password into an iLO, iDRAC or vSphere console?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Copy the password, click into the console and press Ctrl+Alt+V. For iLO, iDRAC, VMRC and KVM-over-IP, set the typing method to Key presses (VK Compatibility Mode) and choose the server's keyboard layout in Settings -> Keyboard." }
+    },
+    {
+      "@type": "Question",
+      "name": "Characters are skipped or doubled. What helps?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Raise the delay between keys in Settings. Browser and HTML5 consoles usually need 40 to 60 ms, local apps and RDP work with 25 ms." }
     },
     {
       "@type": "Question",
@@ -171,7 +181,7 @@
             <a class="btn primary" href="https://github.com/unpaved028/ClipTyper/releases/latest/download/ClipTyper-Setup.exe">Download Setup.exe</a>
             <a class="cta-link" href="#download">More install options</a>
           </div>
-          <p class="hero-facts">Version 1.8.2 for Windows 10 and 11. MIT license, no admin rights, zero telemetry.</p>
+          <p class="hero-facts"><span class="version-line">v1.8.2 for Windows 10 and 11.</span> MIT license, no admin rights, zero telemetry.</p>
         </div>
       </div>
 
@@ -249,7 +259,7 @@
     <div class="wrap">
       <div class="section-head">
         <h2>Settings finder</h2>
-        <p class="section-sub">Pick a console to see recommended settings and a <code>settings.json</code> snippet.</p>
+        <p class="section-sub">Pick a console to see recommended settings and a <code>settings.json</code> snippet. The <a href="paste-into-remote-console.html">console guide</a> explains each one, including built-in paste functions.</p>
       </div>
 
       <div class="finder-grid">
@@ -647,7 +657,7 @@ scoop install unpaved028/cliptyper</pre>
       <div class="faq-list">
         <details>
           <summary>Why does Ctrl+V not work in my iLO, iDRAC or VM console?</summary>
-          <p>Remote consoles like HPE iLO, Dell iDRAC, VMware VMRC, Proxmox noVNC and KVM-over-IP only pass key presses to the server. There is no clipboard channel, so pasted text never arrives. ClipTyper types the clipboard as individual key presses instead.</p>
+          <p>Remote consoles like HPE iLO, Dell iDRAC, VMware VMRC, Proxmox noVNC and KVM-over-IP pass key presses to the server. Your local clipboard is not connected to it by default, so pasted text never arrives. Some consoles have their own paste function that has to be enabled or opened first. ClipTyper types the clipboard as individual key presses instead and works the same way in every console.</p>
         </details>
         <details>
           <summary>Do I need to install anything on the remote server?</summary>
@@ -656,6 +666,14 @@ scoop install unpaved028/cliptyper</pre>
         <details>
           <summary>Special characters in my password come out wrong. What can I do?</summary>
           <p>The console probably uses a different keyboard layout than your PC. In Settings -&gt; Keyboard, choose Key presses (VK Compatibility Mode) and set the keyboard layout to the server's layout. ClipTyper then presses the right keys and lists characters the layout cannot produce before typing.</p>
+        </details>
+        <details>
+          <summary>How do I paste a long password into an iLO, iDRAC or vSphere console?</summary>
+          <p>Copy the password, click into the console and press <kbd>Ctrl+Alt+V</kbd>. For iLO, iDRAC, VMRC and KVM-over-IP, set the typing method to Key presses (VK Compatibility Mode) and choose the server's keyboard layout in Settings -&gt; Keyboard.</p>
+        </details>
+        <details>
+          <summary>Characters are skipped or doubled. What helps?</summary>
+          <p>Raise the delay between keys in Settings. Browser and HTML5 consoles usually need 40 to 60 ms, local apps and RDP work with 25 ms.</p>
         </details>
         <details>
           <summary>Does ClipTyper send my clipboard anywhere?</summary>
@@ -682,11 +700,14 @@ scoop install unpaved028/cliptyper</pre>
   <div class="wrap">
     <span>ClipTyper · MIT License · No cookies, no tracking, no external requests.</span>
     <div class="footer-links">
+      <a href="paste-into-remote-console.html">Console guide</a>
       <a href="https://github.com/unpaved028/ClipTyper">Source</a>
       <a href="https://github.com/unpaved028/ClipTyper/releases">Releases</a>
       <a href="https://github.com/unpaved028/ClipTyper/issues">Issues</a>
       <a href="https://github.com/unpaved028/ClipTyper/blob/master/SECURITY.md">Security</a>
       <a href="https://github.com/unpaved028/ClipTyper/blob/master/CODE_SIGNING.md">Code Signing</a>
+      <a href="impressum.html" rel="nofollow">Impressum</a>
+      <a href="datenschutz.html" rel="nofollow">Datenschutz</a>
     </div>
   </div>
 </footer>

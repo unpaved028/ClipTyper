@@ -16,6 +16,8 @@ Key facts:
 
 ## Docs
 
+- [Website](https://unpaved028.github.io/ClipTyper/): interactive demo, settings finder per console, keyboard layout check
+- [How to paste text into a remote console](https://unpaved028.github.io/ClipTyper/paste-into-remote-console.html): built-in paste functions and recommended ClipTyper settings for iLO, iDRAC, vSphere/VMRC, Proxmox, Hyper-V, RDP and KVM-over-IP
 - [README](https://github.com/unpaved028/ClipTyper/blob/master/README.md): overview, supported targets, recommended settings per target, installation, usage, FAQ, alternatives, settings reference and changelog
 - [Security policy and threat model](https://github.com/unpaved028/ClipTyper/blob/master/SECURITY.md): zero telemetry, what ClipTyper does and does not do, UIPI, antivirus false positives
 - [Code signing policy](https://github.com/unpaved028/ClipTyper/blob/master/CODE_SIGNING.md): how releases are built and approved

@@ -589,6 +589,25 @@ ul.check-list li { line-height: 1.5; }
 .hash-line .copy-mini { color: var(--text); }
 .hash-line .copy-mini:hover { background: var(--text); color: var(--bg); }
 
+/* Guide and legal pages */
+
+.page-head { padding: 44px 0 52px; background: var(--board); color: var(--board-text); }
+.page-head h1 { font-size: clamp(2.1rem, 4.6vw, 3.2rem); }
+.page-head .hero-lead { max-width: 62ch; margin-top: 20px; }
+.wrap.page-body { padding-top: 56px; padding-bottom: 88px; }
+.page-body section { padding: 0; }
+.page-body section + section { margin-top: 56px; }
+.page-body h1 { margin-bottom: 20px; font-size: clamp(2rem, 4.4vw, 2.8rem); overflow-wrap: break-word; }
+.page-body h2 { font-size: 1.5rem; margin: 40px 0 10px; letter-spacing: -0.01em; }
+.page-body section h2 { margin-top: 0; }
+.page-body p, .page-body ol, .page-body .rec-list { max-width: 68ch; }
+.page-body p { margin: 0 0 14px; overflow-wrap: break-word; }
+.page-body ol { padding-left: 1.4em; }
+.page-body li { margin-bottom: 8px; }
+.page-body .rec-row:last-child { border-bottom: 1px solid var(--border); }
+.page-body section, .page-body [id] { scroll-margin-top: 20px; }
+address { font-style: normal; }
+
 /* FAQ and footer */
 
 details { border-top: 1px solid var(--border); }

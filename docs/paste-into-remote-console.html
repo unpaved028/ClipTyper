@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to paste into iLO, iDRAC, VMRC, noVNC and Hyper-V consoles</title>
+<meta name="description" content="Ctrl+V does not work in iLO, iDRAC, VMRC, Proxmox noVNC or Hyper-V? Built-in paste functions per console, and how to type the clipboard as keystrokes instead.">
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+<meta name="theme-color" content="#9DBBDA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1A3048" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="assets/icon-64.png" type="image/png" sizes="64x64">
+<link rel="canonical" href="https://unpaved028.github.io/ClipTyper/paste-into-remote-console.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ClipTyper">
+<meta property="og:title" content="How to paste text into a remote console">
+<meta property="og:description" content="Ctrl+V does not work in iLO, iDRAC, VMRC, Proxmox noVNC or Hyper-V? Built-in paste functions per console, and how to type the clipboard as keystrokes instead.">
+<meta property="og:url" content="https://unpaved028.github.io/ClipTyper/paste-into-remote-console.html">
+<meta property="og:image" content="https://unpaved028.github.io/ClipTyper/assets/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "How to paste text into a remote console",
+  "description": "Ctrl+V does not work in iLO, iDRAC, VMRC, Proxmox noVNC or Hyper-V? Built-in paste functions per console, and how to type the clipboard as keystrokes instead.",
+  "url": "https://unpaved028.github.io/ClipTyper/paste-into-remote-console.html",
+  "inLanguage": "en",
+  "datePublished": "2027-01-01",
+  "dateModified": "2027-01-01",
+  "author": {
+    "@type": "Person",
+    "name": "unpaved028",
+    "url": "https://github.com/unpaved028"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "ClipTyper",
+    "url": "https://unpaved028.github.io/ClipTyper/",
+    "operatingSystem": "Windows 10, Windows 11",
+    "applicationCategory": "UtilitiesApplication"
+  }
+}
+</script>
+<script>
+(function(){
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : localStorage.getItem('cliptyper-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) {}
+})();
+</script>
+<link rel="preload" href="assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<svg class="sprite" width="0" height="0" aria-hidden="true">
+  <symbol id="i-yes" viewBox="0 0 20 20"><path d="M4 10.5l4 4 8-9"/></symbol>
+  <symbol id="i-partly" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></symbol>
+  <symbol id="i-no" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 20 20"><path d="M3 7h13M12.5 3.5L16 7l-3.5 3.5M17 13H4M7.5 9.5L4 13l3.5 3.5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 40 20"><path d="M2 10h34M29 3.5l7 6.5-7 6.5"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="10" rx="1.5"/><path d="M7 17h6M10 13.5V17"/></symbol>
+  <symbol id="i-light" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></symbol>
+  <symbol id="i-dark" viewBox="0 0 20 20"><path d="M16.5 12A7 7 0 0 1 8 3.5 7 7 0 1 0 16.5 12z"/></symbol>
+</svg>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <img src="assets/icon-64.png" alt="" width="28" height="28">
+      <span>ClipTyper</span>
+    </a>
+    <nav class="main" aria-label="Main navigation">
+      <div class="nav-links">
+        <a href="./#demo">Demo</a>
+        <a href="./#finder">Settings</a>
+        <a href="./#layout-check">Layouts</a>
+        <a href="./#download">Download</a>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Theme: Auto">
+          <svg class="icon" aria-hidden="true"><use id="theme-icon" href="#i-auto"/></svg>
+          <span id="theme-label">Auto</span>
+        </button>
+        <a class="icon-btn" href="https://github.com/unpaved028/ClipTyper">GitHub</a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="page-head">
+    <div class="wrap">
+      <h1>How to paste text into a remote console</h1>
+      <p class="hero-lead">Ctrl+V usually does nothing in iLO, iDRAC, VM and KVM consoles, because they pass on key presses and not your clipboard. Use the console's own paste function if it has one. If not, a tool such as ClipTyper types the text for you.</p>
+    </div>
+  </div>
+  <div class="wrap page-body">
+      <section id="steps">
+        <h2>Type the clipboard with ClipTyper</h2>
+        <ol>
+          <li>Install it on your Windows 10 or 11 PC: <code>winget install unpaved028.ClipTyper</code>. Nothing is installed on the server.</li>
+          <li>Copy the text and click into the console.</li>
+          <li>Press <kbd>Ctrl+Alt+V</kbd>. ClipTyper types the text character by character. <kbd>Esc</kbd> stops it.</li>
+        </ol>
+        <p>ClipTyper is free and open source (MIT). See the <a href="./#download">downloads</a> and the <a href="./#alternatives">alternatives</a>.</p>
+      </section>
+      <section id="ilo">
+        <h2>HPE iLO</h2>
+        <p>The HTML5 console draws the server screen in the browser and passes on key presses. Look through the console menu of your iLO version for a paste or clipboard entry first; this differs between firmware versions.</p>
+        <dl class="rec-list">
+          <div class="rec-row"><dt>ClipTyper delay</dt><dd>40 to 60 ms</dd></div>
+          <div class="rec-row"><dt>Typing method</dt><dd>Key presses (VK), keyboard layout set to the server's layout</dd></div>
+        </dl>
+      </section>
+      <section id="idrac">
+        <h2>Dell iDRAC</h2>
+        <p>Dell lists a virtual clipboard among the keyboard features of the iDRAC9 eHTML5 console. If your firmware has it and it handles your text, you need no extra tool.</p>
+        <p>Source: <a href="https://www.dell.com/en-us/infohub/articles/advanced-features-of-the-idrac9-ehtml-virtual-console">Dell: eHTML5 virtual console</a></p>
+        <dl class="rec-list">
+          <div class="rec-row"><dt>ClipTyper delay</dt><dd>40 to 60 ms</dd></div>
+          <div class="rec-row"><dt>Typing method</dt><dd>Key presses (VK), keyboard layout set to the server's layout</dd></div>
+        </dl>
+      </section>
+      <section id="vsphere">
+        <h2>VMware vSphere and VMRC</h2>
+        <p>Broadcom describes copy and paste between VMRC and the guest as disabled by default on ESXi hosts. An administrator can enable it per host.</p>
+        <p>Source: <a href="https://knowledge.broadcom.com/external/article/419524/enable-content-copypaste-between-vmrc-an.html">Broadcom KB 419524</a></p>
+        <dl class="rec-list">
+          <div class="rec-row"><dt>ClipTyper delay</dt><dd>30 to 45 ms</dd></div>
+          <div class="rec-row"><dt>Typing method</dt><dd>Characters (Unicode), or key presses (VK) for VMRC and when the layouts differ</dd></div>
+        </dl>
+      </section>
+      <section id="proxmox">
+        <h2>Proxmox VE (noVNC)</h2>
+        <p>Proxmox has a VNC clipboard for the noVNC console. Enable it with <code>qm set &lt;vmid&gt; -vga &lt;displaytype&gt;,clipboard=vnc</code> and install the SPICE guest tools in the guest. It therefore does not help in an installer or a rescue system without these tools.</p>
+        <p>Source: <a href="https://pve.proxmox.com/pve-docs/qm.1.html">Proxmox documentation: qm, VNC clipboard</a></p>
+        <dl class="rec-list">
+          <div class="rec-row"><dt>ClipTyper delay</dt><dd>30 to 45 ms</dd></div>
+          <div class="rec-row"><dt>Typing method</dt><dd>Characters (Unicode), line breaks as Enter</dd></div>
+        </dl>
+      </section>
+      <section id="hyperv">
+        <h2>Hyper-V (VMConnect)</h2>
+        <p>Enhanced session mode shares the clipboard. VMConnect also has <b>Type clipboard text</b>. According to Microsoft, both are available only for virtual machines that run recent Windows operating systems.</p>
+        <p>Source: <a href="https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/learn-more/use-local-resources-on-hyper-v-virtual-machine-with-vmconnect">Microsoft: local resources with VMConnect</a></p>
+        <dl class="rec-list">
+          <div class="rec-row"><dt>ClipTyper delay</dt><dd>25 to 40 ms</dd></div>
+          <div class="rec-row"><dt>Typing method</dt><dd>Characters (Unicode)</dd></div>
+        </dl>
+      </section>
+      <section id="rdp">
+        <h2>RDP, Citrix and Horizon</h2>
+        <p>Use the shared clipboard if the administrator allows it. ClipTyper is for sessions where it is not available. Check that typing text into the session is allowed in your environment.</p>
+        <dl class="rec-list">
+          <div class="rec-row"><dt>ClipTyper delay</dt><dd>25 ms for RDP, 35 to 50 ms for Citrix and Horizon</dd></div>
+          <div class="rec-row"><dt>Typing method</dt><dd>Characters (Unicode). In fullscreen, use the floating overlay, because the session captures hotkeys</dd></div>
+        </dl>
+      </section>
+      <section id="kvm">
+        <h2>KVM-over-IP and serial consoles</h2>
+        <p>A KVM-over-IP viewer forwards keyboard, mouse and screen, often without a path for the clipboard. AWS EC2 and Azure serial consoles pass on a raw text stream.</p>
+        <dl class="rec-list">
+          <div class="rec-row"><dt>ClipTyper delay</dt><dd>45 to 60 ms for KVM, about 30 ms for serial consoles</dd></div>
+          <div class="rec-row"><dt>Typing method</dt><dd>Key presses (VK) for KVM, characters (Unicode) for serial consoles</dd></div>
+        </dl>
+      </section>
+      <section id="layout">
+        <h2>Wrong special characters</h2>
+        <p>If <code>y</code> and <code>z</code> are swapped or <code>@</code> is missing, the server uses a different keyboard layout than your PC. In ClipTyper, choose Settings → Keyboard → Key presses (VK Compatibility Mode) and set the layout of the server. Characters that this layout cannot produce are listed before typing starts. You can try it with the <a href="./#layout-check">keyboard layout check</a>.</p>
+      </section>
+      <section id="skipped">
+        <h2>Skipped or doubled characters</h2>
+        <p>Raise the delay between keys. Browser consoles usually need 40 to 60 ms, slow connections more.</p>
+      </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>ClipTyper · MIT License · No cookies, no tracking, no external requests.</span>
+    <div class="footer-links">
+      <a href="paste-into-remote-console.html">Console guide</a>
+      <a href="https://github.com/unpaved028/ClipTyper">Source</a>
+      <a href="https://github.com/unpaved028/ClipTyper/releases">Releases</a>
+      <a href="https://github.com/unpaved028/ClipTyper/issues">Issues</a>
+      <a href="https://github.com/unpaved028/ClipTyper/blob/master/SECURITY.md">Security</a>
+      <a href="https://github.com/unpaved028/ClipTyper/blob/master/CODE_SIGNING.md">Code Signing</a>
+      <a href="impressum.html" rel="nofollow">Impressum</a>
+      <a href="datenschutz.html" rel="nofollow">Datenschutz</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

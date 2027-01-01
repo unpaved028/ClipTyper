@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datenschutzerklärung | ClipTyper</title>
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="theme-color" content="#9DBBDA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1A3048" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="assets/icon-64.png" type="image/png" sizes="64x64">
+<script>
+(function(){
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : localStorage.getItem('cliptyper-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) {}
+})();
+</script>
+<link rel="preload" href="assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<svg class="sprite" width="0" height="0" aria-hidden="true">
+  <symbol id="i-yes" viewBox="0 0 20 20"><path d="M4 10.5l4 4 8-9"/></symbol>
+  <symbol id="i-partly" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></symbol>
+  <symbol id="i-no" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 20 20"><path d="M3 7h13M12.5 3.5L16 7l-3.5 3.5M17 13H4M7.5 9.5L4 13l3.5 3.5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 40 20"><path d="M2 10h34M29 3.5l7 6.5-7 6.5"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="10" rx="1.5"/><path d="M7 17h6M10 13.5V17"/></symbol>
+  <symbol id="i-light" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></symbol>
+  <symbol id="i-dark" viewBox="0 0 20 20"><path d="M16.5 12A7 7 0 0 1 8 3.5 7 7 0 1 0 16.5 12z"/></symbol>
+</svg>
+<a class="skip" href="#main">Zum Inhalt</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <img src="assets/icon-64.png" alt="" width="28" height="28">
+      <span>ClipTyper</span>
+    </a>
+    <nav class="main" aria-label="Main navigation">
+      <div class="nav-links">
+        <a href="./#demo">Demo</a>
+        <a href="./#finder">Settings</a>
+        <a href="./#layout-check">Layouts</a>
+        <a href="./#download">Download</a>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Theme: Auto">
+          <svg class="icon" aria-hidden="true"><use id="theme-icon" href="#i-auto"/></svg>
+          <span id="theme-label">Auto</span>
+        </button>
+        <a class="icon-btn" href="https://github.com/unpaved028/ClipTyper">GitHub</a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap page-body" data-nosnippet>
+    <h1>Datenschutzerklärung</h1>
+    <p>Stand: Januar 2027. <a href="#en">English summary</a></p>
+    <p>Diese Website setzt keine Cookies, nutzt keine Analyse- oder Tracking-Werkzeuge, lädt keine externen Inhalte und zeigt keine Werbung. Personenbezogene Daten fallen an, weil die Seite bei GitHub liegt und Ihr Browser dafür eine Verbindung aufbaut.</p>
+    <h2>Verantwortlicher</h2>
+    <p>@@NAME@@, Anschrift und E-Mail-Adresse im <a href="impressum.html" rel="nofollow">Impressum</a>.</p>
+    <h2>Hosting bei GitHub Pages</h2>
+    <p>Die Website wird über GitHub Pages bereitgestellt, einen Dienst der GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA (in der EU vertreten durch GitHub B.V., Prins Bernhardplein 200, 1097 JB Amsterdam, Niederlande).</p>
+    <p>Beim Aufruf verarbeitet GitHub technisch notwendige Daten, insbesondere IP-Adresse, Zeitpunkt, aufgerufene Seite, Referrer sowie Browser- und Betriebssystemangaben. GitHub speichert die IP-Adresse von Besuchern nach eigenen Angaben aus Sicherheitsgründen. Auf diese Protokolle habe ich keinen Zugriff.</p>
+    <p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Mein berechtigtes Interesse ist die sichere und zuverlässige Bereitstellung der Website. Daten können in die USA übermittelt werden. GitHub, Inc. ist nach dem EU-US Data Privacy Framework zertifiziert (Art. 45 DSGVO). Details: <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">Datenschutzerklärung von GitHub</a>.</p>
+    <h2>Speicherung im Browser</h2>
+    <p>Wenn Sie oben auf der Seite ein helles oder dunkles Farbschema wählen, merkt sich Ihr Browser diese Wahl (Local Storage, Eintrag <code>cliptyper-theme</code>). Das ist für die gewünschte Funktion erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Der Eintrag wird nicht übertragen und entfällt, sobald Sie wieder „Auto“ wählen.</p>
+    <h2>Eingaben auf der Seite</h2>
+    <p>Die Demo und die Prüfung der Tastaturlayouts laufen nur in Ihrem Browser. Eingegebener Text wird weder gespeichert noch übertragen.</p>
+    <h2>Links zu anderen Websites</h2>
+    <p>Downloads, Quellcode und weitere Links führen zu anderen Anbietern, vor allem zu github.com. Dort gelten deren Datenschutzbestimmungen.</p>
+    <h2>Kontakt</h2>
+    <p>Wenn Sie mir eine E-Mail schreiben, verarbeite ich Ihre Angaben nur, um Ihre Anfrage zu beantworten (Art. 6 Abs. 1 lit. f DSGVO), und lösche sie, wenn sie dafür nicht mehr nötig sind und keine gesetzlichen Aufbewahrungspflichten bestehen. Mein E-Mail-Anbieter ist die Proton AG, Schweiz. Beiträge in GitHub Issues sind öffentlich.</p>
+    <h2>Die Software ClipTyper</h2>
+    <p>ClipTyper sendet keine Telemetrie und keine Nutzungsdaten. Die einzige Netzwerkverbindung ist eine Update-Prüfung bei GitHub, die sich in den Einstellungen abschalten lässt. Dabei erhält GitHub Ihre IP-Adresse. Details: <a href="https://github.com/unpaved028/ClipTyper/blob/master/SECURITY.md">SECURITY.md</a>.</p>
+    <h2>Ihre Rechte</h2>
+    <p>Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit (Art. 15 bis 18 und 20 DSGVO). Sie können sich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO).</p>
+    <p><strong>Widerspruch:</strong> Sie können der Verarbeitung auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO aus Gründen, die sich aus Ihrer besonderen Situation ergeben, jederzeit widersprechen (Art. 21 DSGVO).</p>
+    <div id="en" lang="en">
+      <h2>Privacy policy (summary)</h2>
+      <p>This site sets no cookies, uses no tracking and loads nothing from other servers. It is hosted on GitHub Pages. GitHub processes technical data such as your IP address (Art. 6(1)(f) GDPR) and may transfer it to the US under the EU-US Data Privacy Framework. If you choose a light or dark theme, your browser stores that choice locally. Text you enter in the demo or layout check stays in your browser. If you send an e-mail, your data is used only to answer it. You have the rights under Art. 15 to 21 GDPR and may complain to a supervisory authority. The German text is binding.</p>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>ClipTyper · MIT License · No cookies, no tracking, no external requests.</span>
+    <div class="footer-links">
+      <a href="paste-into-remote-console.html">Console guide</a>
+      <a href="https://github.com/unpaved028/ClipTyper">Source</a>
+      <a href="https://github.com/unpaved028/ClipTyper/releases">Releases</a>
+      <a href="https://github.com/unpaved028/ClipTyper/issues">Issues</a>
+      <a href="https://github.com/unpaved028/ClipTyper/blob/master/SECURITY.md">Security</a>
+      <a href="https://github.com/unpaved028/ClipTyper/blob/master/CODE_SIGNING.md">Code Signing</a>
+      <a href="impressum.html" rel="nofollow">Impressum</a>
+      <a href="datenschutz.html" rel="nofollow">Datenschutz</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
