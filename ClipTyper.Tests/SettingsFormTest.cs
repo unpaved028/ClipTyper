@@ -173,6 +173,7 @@ namespace ClipTyper.Tests
                 current.CredentialStageDelayMs = 500;
                 current.CredentialAutoClearClipboard = true;
                 current.CredentialAutoClearDelaySeconds = 9;
+                current.AllowTypeCommand = true;
                 current.SanitizeInput = false;
                 current.MaxTextLengthThreshold = 8000;
                 current.EnableVkCompatibilityMode = true;
@@ -222,6 +223,7 @@ namespace ClipTyper.Tests
                 Assert.Equal(500, saved.CredentialStageDelayMs);
                 Assert.True(saved.CredentialAutoClearClipboard);
                 Assert.Equal(9, saved.CredentialAutoClearDelaySeconds);
+                Assert.True(saved.AllowTypeCommand);
                 Assert.False(saved.SanitizeInput);
                 Assert.Equal(8000, saved.MaxTextLengthThreshold);
                 Assert.True(saved.EnableVkCompatibilityMode);

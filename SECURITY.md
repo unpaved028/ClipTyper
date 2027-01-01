@@ -19,6 +19,7 @@ ClipTyper is designed from the ground up for use by IT professionals, system adm
 ### What ClipTyper Does
 * Reads the current Windows Clipboard content upon user trigger (global hotkey or overlay button click).
 * Simulates standard keyboard input using the Windows `SendInput` API into the currently focused foreground window.
+* If you have turned it on: `ClipTyper.exe --type` types text that another program hands over through standard input (see below).
 * Persists user preferences locally in a standard JSON file (`settings.json`).
 
 ### What ClipTyper Does NOT Do
@@ -39,6 +40,14 @@ When using two-stage credential typing:
 1. ClipTyper performs an active focus verification check between Stage 1 (Username) and Stage 2 (Password) to ensure focus was not stolen. The Tab or Enter in between is only sent while the target window has the focus, and the password is not typed if Windows blocks that key.
 2. Trailing line terminators are trimmed from the password stage to prevent unintended form submission.
 3. An optional post-type clipboard auto-clear can wipe the clipboard after credential typing. It is off by default. When enabled, ClipTyper waits the configured delay before clearing (default 5 seconds, allowed range 1–60 seconds). The clipboard is only cleared if it still holds the typed text. While another program is using the clipboard, ClipTyper keeps trying for up to 30 seconds, then it shows a warning. Windows clipboard history (`Win+V`) and cloud clipboard sync are not cleared; turn them off if you copy credentials.
+
+### Text From Other Programs (`--type`)
+The command is off by default (Settings → Credentials). When it is on:
+1. Text is only accepted through standard input. Arguments are refused, because other programs can see them. There is no network port, no link scheme such as `cliptyper://`, and no way to reach the ClipTyper in the tray: each command runs in a process of its own, which ends after one attempt.
+2. Nothing is typed until you have chosen the target window and clicked **Type**. The window shows the program and title of the target, never the text. The focus, administrator and `Esc` checks are the same as for the clipboard.
+3. The clipboard is neither read nor changed, and the text is not written to disk or to the log.
+
+**What it does not protect against:** a program that already runs under your Windows account can turn the setting on, simulate the click, or send keystrokes itself without ClipTyper. Windows offers no boundary there.
 
 ---
 

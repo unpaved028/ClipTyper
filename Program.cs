@@ -7,7 +7,7 @@ namespace ClipTyper
     static class Program
     {
         [STAThread]
-        static void Main()
+        static int Main(string[] args)
         {
             // Crisp UI on scaled displays (125 %, 150 %, ...) instead of bitmap-stretched windows
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
@@ -15,26 +15,16 @@ namespace ClipTyper
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            if (TypeCommand.IsRequested(args))
+            {
+                InstallExceptionHandlers();
+                return TypeCommand.Run(args);
+            }
+
             Mutex? singleInstance = SingleInstance.TryAcquire() ?? HandleSecondStart();
-            if (singleInstance == null) return;
+            if (singleInstance == null) return 0;
 
-            // Set unhandled exception mode to catch UI thread exceptions
-            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-
-            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
-            {
-                Logger.LogError("Unhandled AppDomain Exception", e.ExceptionObject as Exception);
-            };
-
-            Application.ThreadException += (s, e) =>
-            {
-                Logger.LogError("Unhandled Application Thread Exception", e.Exception);
-                Dialogs.Show(
-                    null,
-                    TaskDialogIcon.Error,
-                    "Something went wrong",
-                    $"{e.Exception.Message}\n\nDetails were written to clip-typer.log (Settings > General > Open folder).");
-            };
+            InstallExceptionHandlers();
 
             try
             {
@@ -53,6 +43,28 @@ namespace ClipTyper
                 singleInstance.ReleaseMutex();
                 singleInstance.Dispose();
             }
+            return 0;
+        }
+
+        private static void InstallExceptionHandlers()
+        {
+            // Set unhandled exception mode to catch UI thread exceptions
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            {
+                Logger.LogError("Unhandled AppDomain Exception", e.ExceptionObject as Exception);
+            };
+
+            Application.ThreadException += (s, e) =>
+            {
+                Logger.LogError("Unhandled Application Thread Exception", e.Exception);
+                Dialogs.Show(
+                    null,
+                    TaskDialogIcon.Error,
+                    "Something went wrong",
+                    $"{e.Exception.Message}\n\nDetails were written to clip-typer.log (Settings > General > Open folder).");
+            };
         }
 
         /// <summary>

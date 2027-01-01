@@ -65,6 +65,9 @@ namespace ClipTyper
         public bool CredentialAutoClearClipboard { get; set; }
         public int CredentialAutoClearDelaySeconds { get; set; } = 5;
 
+        // "ClipTyper.exe --type" may type text from standard input (v1.9.0)
+        public bool AllowTypeCommand { get; set; }
+
         // Humanized Typing Jitter (v1.6.0)
         public bool EnableTypingJitter { get; set; }
         public int TypingJitterRangeMs { get; set; } = 5;
@@ -150,6 +153,7 @@ namespace ClipTyper
             CredentialStageDelayMs = source.CredentialStageDelayMs;
             CredentialAutoClearClipboard = source.CredentialAutoClearClipboard;
             CredentialAutoClearDelaySeconds = source.CredentialAutoClearDelaySeconds;
+            AllowTypeCommand = source.AllowTypeCommand;
 
             EnableTypingJitter = source.EnableTypingJitter;
             TypingJitterRangeMs = source.TypingJitterRangeMs;
@@ -247,6 +251,9 @@ namespace ClipTyper
         // The file holds settings that were never read. Only the user may decide to replace them.
         private static bool _isFileUnread;
 
+        // This process only looks at the file; another ClipTyper looks after it
+        private static bool _isReadOnly;
+
         // Backup and sync programs open a file for a moment, often right after the sign-in
         private const int ReadTimeoutMs = 1500;
         private const int WriteTimeoutMs = 500;
@@ -328,10 +335,12 @@ namespace ClipTyper
         /// Loads the settings, or starts with defaults when there are none yet or the file is unusable
         /// (see <see cref="Problem"/>).
         /// </summary>
-        public static AppSettings Load()
+        /// <param name="readOnly">Never write or copy the file, now or later in this process.</param>
+        public static AppSettings Load(bool readOnly = false)
         {
             lock (_fileLock)
             {
+                _isReadOnly = readOnly;
                 IsFirstRun = false;
                 Problem = SettingsProblem.None;
                 _isFileUnread = false;
@@ -362,6 +371,8 @@ namespace ClipTyper
                 {
                     Logger.LogWarning($"The settings file is damaged: {ex.Message} ClipTyper starts with default settings.");
                 }
+
+                if (readOnly) return LeaveFileAlone();
 
                 try
                 {
@@ -494,6 +505,7 @@ namespace ClipTyper
             lock (_fileLock)
             {
                 error = "";
+                if (_isReadOnly) return false;
                 if (_isFileUnread && !replaceUnreadFile) return false;
 
                 try

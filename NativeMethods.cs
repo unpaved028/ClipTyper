@@ -124,6 +124,16 @@ namespace ClipTyper
             }
         }
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowTextW(IntPtr hWnd, [Out] char[] lpString, int nMaxCount);
+
+        /// <summary>Title of a window, cut off if it is very long; empty if it has none.</summary>
+        public static string GetWindowTitle(IntPtr hWnd)
+        {
+            var buffer = new char[256];
+            return new string(buffer, 0, GetWindowTextW(hWnd, buffer, buffer.Length));
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         internal struct BY_HANDLE_FILE_INFORMATION
         {

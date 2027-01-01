@@ -165,6 +165,25 @@ ClipTyper switches Caps Lock off on your PC while it types. The remote system ca
 
 Switching between consoles: right-click the tray icon or the overlay button and pick **Keyboard layout** (choosing a layout also turns on VK Compatibility Mode) or toggle **VK Compatibility Mode**. In fullscreen RDP / KVM sessions the overlay menu is the one within reach.
 
+### From a password manager, without the clipboard
+
+`ClipTyper.exe --type` types text that another program hands over through a pipe. The clipboard and its history never see it. The command is off by default: turn it on under Settings → **Credentials**.
+
+```bat
+op read "op://Vault/Server/password" | ClipTyper.exe --type
+bw get password my-server | ClipTyper.exe --type
+```
+
+1. Run the command, for example from a Command Prompt. If Windows does not find it, use the full path; the installer puts it at `%LocalAppData%\Programs\ClipTyper\ClipTyper.exe`. A small window opens; it waits if the password manager asks you to unlock it first
+2. Click into the window that should get the text. The small window shows its program and title
+3. Click **Type**. Your typing method, keyboard layout and Credential Auto-Type settings apply, and `Esc` stops
+
+The text has to be UTF-8; anything else is refused instead of typed incorrectly. Line breaks at the end are removed, so Enter is not pressed. Never pass a password as an argument: other programs can see it.
+
+Windows PowerShell 5.1 replaces characters such as `ä` or `€` with `?` in a pipe, and ClipTyper cannot notice that. Use the Command Prompt, or run this first: `$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)`
+
+Exit codes: `0` typed, `1` not typed, `2` switched off or called incorrectly.
+
 ### Overlay (fullscreen RDP / KVM)
 
 Global hotkeys are often captured by the remote session. Enable **Show the overlay button** in **Settings → Overlay** (or toggle with **`Ctrl + Shift + H`**), hover the edge icon, click to type into the previously focused window.
@@ -189,6 +208,7 @@ Double-click the tray icon (or right-click → **Settings**):
 | Credentials | **Custom delimiter** | Text between user name and password, then Tab or Enter | — |
 | Credentials | **Pause before password** | 50–2000 ms | 200 ms |
 | Credentials | **Clear the clipboard after** | Only if it still holds the typed credentials; Windows clipboard history is not cleared | Off (5 s) |
+| Credentials | **Allow the command ClipTyper.exe --type** | Types text from another program, see [above](#from-a-password-manager-without-the-clipboard) | Off |
 | Overlay | **Show the overlay button** | Floating button for fullscreen RDP / KVM | Off |
 | Overlay | **Size / Monitor / Reset position** | 25–200%, display, default edge position | 100%, primary |
 | Overlay | **Show or hide the overlay with a shortcut** | Toggle hotkey (can be disabled) | `Ctrl + Shift + H` |
@@ -307,6 +327,10 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and [
 ---
 
 ## Changelog
+
+### v1.9.0
+**New**
+- `ClipTyper.exe --type` types text from a password manager or another program without the clipboard. Off by default; you confirm the target window each time
 
 ### v1.8.2
 **Changed**

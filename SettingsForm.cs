@@ -67,6 +67,7 @@ namespace ClipTyper
         private NumericUpDown _stageDelayInput = null!;
         private CheckBox _autoClearCheckbox = null!;
         private NumericUpDown _autoClearDelayInput = null!;
+        private CheckBox _typeCommandCheckbox = null!;
 
         // Overlay
         private CheckBox _overlayCheckbox = null!;
@@ -381,6 +382,11 @@ namespace ClipTyper
             b.Line(_autoClearCheckbox);
             b.Hint("Only if the clipboard still holds the typed credentials. The Windows clipboard history (Win+V) is not cleared.", IndentX, lines: 2);
 
+            b.Header("Password manager");
+            _typeCommandCheckbox = new CheckBox { Text = "Allow the command ClipTyper.exe --type", AutoSize = true };
+            b.Line(_typeCommandCheckbox, height: 24);
+            b.Hint("Types text from another program without the clipboard. You confirm the target each time.", IndentX);
+
             return page;
         }
 
@@ -533,6 +539,7 @@ namespace ClipTyper
             _autoClearCheckbox.Checked = s.CredentialAutoClearClipboard;
             _autoClearDelayInput.Value = Math.Clamp(s.CredentialAutoClearDelaySeconds, 1, 60);
             _autoClearDelayInput.Enabled = s.CredentialAutoClearClipboard;
+            _typeCommandCheckbox.Checked = s.AllowTypeCommand;
 
             // Overlay
             _overlayCheckbox.Checked = s.OverlayEnabled;
@@ -620,6 +627,7 @@ namespace ClipTyper
             s.CredentialStageDelayMs = (int)_stageDelayInput.Value;
             s.CredentialAutoClearClipboard = _autoClearCheckbox.Checked;
             s.CredentialAutoClearDelaySeconds = (int)_autoClearDelayInput.Value;
+            s.AllowTypeCommand = _typeCommandCheckbox.Checked;
 
             if (_overlayCheckbox.Checked != _initial.OverlayEnabled)
             {
