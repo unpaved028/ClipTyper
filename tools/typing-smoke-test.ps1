@@ -20,6 +20,9 @@ Add-Type -Namespace Smoke -Name User32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string className, string title);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string className, string title);
+[DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, [Out] int[] rectangle);
 [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayoutW(string id, uint flags);
@@ -188,6 +191,63 @@ Start-ClipTyper @{ OverlayEnabled = $true }
 Test-Typing 'double-click on the overlay button' $sentence {
     1..2 | ForEach-Object { Click ($screen.Right - 15) ($screen.Top + $screen.Height / 2); Wait 60 }
 }
+
+# ── Text through a pipe (--type) ────────────────────────────────────
+
+# Runs a command that ends in "ClipTyper.exe --type" while another window is in front, then clicks into
+# the target and on "Type", as a user does. The clipboard has to stay as it is.
+function Test-TypeCommand([string] $Name, [string] $Program, [string] $Arguments, [string] $Expected) {
+    $box.Clear()
+    [Windows.Forms.Clipboard]::SetText('clipboard before')
+    Set-Focus $startBox
+    $start = [Diagnostics.ProcessStartInfo]::new($Program, $Arguments)
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.WorkingDirectory = $folder
+    $command = [Diagnostics.Process]::Start($start)
+
+    $script:typeButton = [IntPtr]::Zero
+    Wait 20000 {
+        $window = $user32::FindWindowW([NullString]::Value, 'ClipTyper')
+        if ($window -ne 0) { $script:typeButton = $user32::FindWindowExW($window, 0, [NullString]::Value, 'Type') }
+        $script:typeButton -ne 0
+    }
+    if ($script:typeButton -eq 0) { throw "$Name`: the window of --type did not open" }
+    Wait 1000
+    if ($user32::IsWindowEnabled($script:typeButton)) { throw "$Name`: it offers to type before a target was chosen" }
+
+    Set-Focus $box
+    Wait 10000 { $user32::IsWindowEnabled($script:typeButton) }
+    if (-not $user32::IsWindowEnabled($script:typeButton)) { throw "$Name`: the button stays disabled" }
+    $edges = [int[]]::new(4)
+    [void]$user32::GetWindowRect($script:typeButton, $edges)
+    Click (($edges[0] + $edges[2]) / 2) (($edges[1] + $edges[3]) / 2)
+
+    Wait 20000 { $command.HasExited -and $box.Text.Length -ge $Expected.Length }
+    if (-not $command.HasExited) { throw "$Name`: the command did not end" }
+    Wait 500
+    Compare-Text $Name $Expected $box.Text
+    Compare-Text "$Name, exit code" '0' "$($command.ExitCode)"
+    Compare-Text "$Name, clipboard" 'clipboard before' ([Windows.Forms.Clipboard]::GetText())
+    Write-Host "OK: $Name"
+}
+
+$startBox = [Windows.Forms.TextBox]::new()
+$startBox.Dock = 'Fill'
+$startWindow = New-Window 'Start' $startBox
+$startWindow.SetBounds(50, 370, 400, 120)
+$secret = 'Grüße-5€-Pa$$w0rd!'
+# With the line break that command line tools add; it must not press Enter
+[IO.File]::WriteAllText((Join-Path $folder 'secret.txt'), "$secret`r`n", [Text.UTF8Encoding]::new($false))
+$utf8 = '$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)'
+$pipe = '(Get-Content secret.txt -Encoding UTF8) | .\ClipTyper.exe --type; exit $LASTEXITCODE'
+
+Start-ClipTyper @{ AllowTypeCommand = $true } # the command works beside the ClipTyper in the tray
+Test-TypeCommand 'pipe: Command Prompt' 'cmd.exe' '/c type secret.txt | ClipTyper.exe --type' $secret
+Test-TypeCommand 'pipe: Windows PowerShell' 'powershell.exe' "-NoProfile -Command `"$utf8; $pipe`"" $secret
+Test-TypeCommand 'pipe: PowerShell 7' 'pwsh.exe' "-NoProfile -Command `"$pipe`"" $secret
+if (Select-String -Path $log -SimpleMatch 'w0rd') { throw 'The text from the pipe is in the log' }
+$startWindow.Close()
 
 # ── Administrator windows ───────────────────────────────────────────
 
